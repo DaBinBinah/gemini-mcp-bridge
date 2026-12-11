@@ -3,182 +3,557 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gemini Web Bridge Console</title>
+<title>Gemini Web Bridge</title>
 <style>
   :root {
     color-scheme: light;
     --bg: #f5f5f7;
-    --card: #ffffff;
+    --surface: #ffffff;
+    --surface-subtle: rgba(118, 118, 128, 0.08);
+    --surface-hover: rgba(118, 118, 128, 0.12);
+    --track: rgba(118, 118, 128, 0.12);
+    --seg-active: #ffffff;
     --border: rgba(0, 0, 0, 0.08);
+    --divider: rgba(0, 0, 0, 0.06);
+    --input-bg: #ffffff;
+    --input-border: rgba(0, 0, 0, 0.13);
+    --input-border-hover: rgba(0, 0, 0, 0.24);
     --text: #1d1d1f;
-    --muted: #6e6e73;
-    --accent: #1a73e8;
-    --accent-hover: #1557b0;
-    --ok: #1e8e3e;
-    --warn: #e37400;
-    --err: #d93025;
-    --code-bg: #f1f3f4;
-    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", system-ui, sans-serif;
-    --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+    --text-secondary: #6e6e73;
+    --text-tertiary: #86868b;
+    --accent: #0071e3;
+    --accent-hover: #0077ed;
+    --accent-active: #0066cc;
+    --accent-soft: rgba(0, 113, 227, 0.09);
+    --accent-border: rgba(0, 113, 227, 0.32);
+    --ok: #34c759;
+    --ok-text: #1d7a36;
+    --ok-soft: rgba(52, 199, 89, 0.12);
+    --warn: #ff9500;
+    --warn-text: #a15500;
+    --warn-soft: rgba(255, 149, 0, 0.13);
+    --err: #ff3b30;
+    --err-text: #c9251d;
+    --err-soft: rgba(255, 59, 48, 0.11);
+    --bar-bg: rgba(245, 245, 247, 0.86);
+    --toast-bg: rgba(29, 29, 31, 0.90);
+    --toast-text: #f5f5f7;
+    --btn-bg: rgba(118, 118, 128, 0.10);
+    --btn-hover: rgba(118, 118, 128, 0.16);
+    --chip-off-bg: rgba(118, 118, 128, 0.07);
+    --chip-on-bg: #ffffff;
+    --chip-on-border: rgba(0, 0, 0, 0.13);
+    --card-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02);
+    --seg-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0.5px 1px rgba(0, 0, 0, 0.05);
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Segoe UI", system-ui, sans-serif;
+    --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      color-scheme: dark;
-      --bg: #161618;
-      --card: #222226;
-      --border: rgba(255, 255, 255, 0.1);
-      --text: #f5f5f7;
-      --muted: rgba(235, 235, 245, 0.6);
-      --accent: #4c8df6;
-      --accent-hover: #6ba1f8;
-      --ok: #34c759;
-      --warn: #ff9f0a;
-      --err: #ff453a;
-      --code-bg: #2c2c32;
-    }
+
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #161618;
+    --surface: #232326;
+    --surface-subtle: rgba(255, 255, 255, 0.06);
+    --surface-hover: rgba(255, 255, 255, 0.10);
+    --track: rgba(118, 118, 128, 0.24);
+    --seg-active: #3a3a3e;
+    --border: rgba(255, 255, 255, 0.09);
+    --divider: rgba(255, 255, 255, 0.07);
+    --input-bg: #1a1a1d;
+    --input-border: rgba(255, 255, 255, 0.12);
+    --input-border-hover: rgba(255, 255, 255, 0.22);
+    --text: #f5f5f7;
+    --text-secondary: rgba(235, 235, 245, 0.62);
+    --text-tertiary: rgba(235, 235, 245, 0.36);
+    --accent: #0a84ff;
+    --accent-hover: #2997ff;
+    --accent-active: #0071e3;
+    --accent-soft: rgba(10, 132, 255, 0.16);
+    --accent-border: rgba(10, 132, 255, 0.44);
+    --ok: #30d158;
+    --ok-text: #4cd964;
+    --ok-soft: rgba(48, 209, 88, 0.16);
+    --warn: #ff9f0a;
+    --warn-text: #ffb340;
+    --warn-soft: rgba(255, 159, 10, 0.16);
+    --err: #ff453a;
+    --err-text: #ff6961;
+    --err-soft: rgba(255, 69, 58, 0.16);
+    --bar-bg: rgba(22, 22, 24, 0.86);
+    --toast-bg: rgba(44, 44, 48, 0.94);
+    --btn-bg: rgba(255, 255, 255, 0.09);
+    --btn-hover: rgba(255, 255, 255, 0.14);
+    --chip-off-bg: rgba(255, 255, 255, 0.04);
+    --chip-on-bg: #323236;
+    --chip-on-border: rgba(255, 255, 255, 0.14);
+    --card-shadow: none;
+    --seg-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
   }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 13.5px/1.55 var(--font); padding: 20px; }
-  .wrap { max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
-  .header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-  .brand { display: flex; align-items: center; gap: 12px; }
-  .brand h1 { margin: 0; font-size: 19px; font-weight: 600; }
-  .brand small { color: var(--muted); display: block; font-size: 12px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
-  .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
-  .card h2 { margin: 0 0 10px; font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: space-between; }
-  .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 500; background: var(--code-bg); color: var(--muted); }
-  .badge.ok { background: rgba(52, 199, 89, 0.16); color: var(--ok); }
-  .badge.warn { background: rgba(255, 159, 10, 0.16); color: var(--warn); }
-  .badge.err { background: rgba(255, 69, 58, 0.16); color: var(--err); }
-  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
-  .mono { font-family: var(--mono); font-size: 12px; background: var(--code-bg); padding: 6px 9px; border-radius: 8px; word-break: break-all; flex: 1; min-width: 180px; }
-  button { padding: 7px 13px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text); cursor: pointer; font: 12.5px var(--font); font-weight: 500; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  button.primary:hover { background: var(--accent-hover); }
-  button:disabled { opacity: 0.55; cursor: not-allowed; }
-  input, select, textarea { width: 100%; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); font: 13px var(--font); }
-  label { display: block; font-size: 12px; color: var(--muted); margin-top: 10px; margin-bottom: 4px; }
-  .hint { font-size: 12px; color: var(--muted); margin: 6px 0 0; }
-  pre.out { background: var(--code-bg); padding: 10px 12px; border-radius: 10px; overflow: auto; max-height: 240px; font: 12px/1.5 var(--mono); white-space: pre-wrap; margin: 10px 0 0; }
-  .log-item { font-size: 12px; padding: 6px 0; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; gap: 10px; }
-  .log-item:last-child { border-bottom: 0; }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; min-height: 100%;
+    background: var(--bg); color: var(--text);
+    font: 13px/1.48 var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .page {
+    max-width: 960px; margin: 0 auto;
+    padding: 24px 28px 88px;
+    display: flex; flex-direction: column; gap: 18px;
+  }
+
+  .header {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  }
+  .header-left { display: flex; align-items: center; gap: 12px; }
+  .app-icon {
+    width: 38px; height: 38px; border-radius: 10px;
+    background: linear-gradient(135deg, #2b6ef6, #6b4bf6);
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: var(--card-shadow); flex-shrink: 0;
+  }
+  .app-icon svg { width: 22px; height: 22px; fill: #fff; }
+  .app-title { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
+  .app-sub {
+    display: inline-flex; align-items: center; gap: 6px;
+    font: 12px/1.3 var(--font-mono); color: var(--text-secondary);
+    cursor: pointer; margin-top: 2px;
+  }
+  .app-sub:hover { color: var(--text); }
+
+  .toggle-wrap { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary); }
+  .switch {
+    position: relative; width: 42px; height: 24px; border-radius: 999px;
+    background: var(--ok); border: none; cursor: pointer; padding: 0;
+    transition: background .18s ease;
+  }
+  .switch::after {
+    content: ""; position: absolute; top: 2px; left: 20px;
+    width: 20px; height: 20px; border-radius: 50%; background: #fff;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.22); transition: left .18s ease;
+  }
+  .switch.off { background: var(--track); }
+  .switch.off::after { left: 2px; }
+
+  .section-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 8px; padding: 0 2px;
+  }
+  .section-title { font-size: 12.5px; font-weight: 500; color: var(--text-secondary); }
+  .section-actions { display: flex; gap: 12px; font-size: 12px; }
+  .link-btn {
+    background: none; border: none; padding: 0; cursor: pointer;
+    color: var(--text-secondary); font: inherit;
+  }
+  .link-btn:hover { color: var(--text); }
+  .link-btn.accent { color: var(--accent); font-weight: 500; }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; box-shadow: var(--card-shadow);
+    padding: 14px 16px;
+  }
+
+  .status-row {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; flex-wrap: wrap;
+  }
+  .status-info { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+    background: var(--text-tertiary);
+  }
+  .dot.ok { background: var(--ok); }
+  .dot.warn { background: var(--warn); }
+  .dot.err { background: var(--err); }
+  .status-text { font-weight: 500; color: var(--text); }
+  .status-meta { font-size: 12px; color: var(--text-secondary); margin-left: 4px; }
+
+  .btn-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .btn {
+    height: 30px; padding: 0 12px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--surface);
+    color: var(--text); font: 12.5px/1 var(--font-sans); font-weight: 500;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
+    transition: background .12s ease, border-color .12s ease;
+  }
+  .btn:hover { background: var(--surface-subtle); }
+  .btn.subtle { background: var(--btn-bg); border-color: transparent; }
+  .btn.subtle:hover { background: var(--btn-hover); }
+  .btn.primary {
+    background: var(--accent); border-color: transparent; color: #fff;
+  }
+  .btn.primary:hover { background: var(--accent-hover); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  .mcp-bar {
+    margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--divider);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  }
+  .mcp-url {
+    font: 12px/1.35 var(--font-mono); color: var(--text-secondary);
+    background: var(--surface-subtle); padding: 6px 10px; border-radius: 7px;
+    flex: 1; min-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+
+  .workspace-grid {
+    display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+    gap: 18px; align-items: start;
+  }
+  @media (max-width: 760px) {
+    .workspace-grid { grid-template-columns: 1fr; }
+  }
+
+  .pref-row {
+    padding: 12px 0; border-bottom: 1px solid var(--divider);
+  }
+  .pref-row:first-child { padding-top: 2px; }
+  .pref-row:last-child { padding-bottom: 2px; border-bottom: none; }
+  .pref-top {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .pref-label { font-weight: 500; font-size: 13px; }
+  .pref-desc { font-size: 12px; color: var(--text-secondary); margin-top: 5px; }
+
+  .seg {
+    display: inline-flex; background: var(--track); padding: 2px; border-radius: 8px; gap: 2px;
+  }
+  .seg button {
+    border: none; background: transparent; color: var(--text-secondary);
+    padding: 5px 10px; border-radius: 6px; font: 12px/1.2 var(--font-sans); font-weight: 500;
+    cursor: pointer; transition: all .12s ease; white-space: nowrap;
+  }
+  .seg button.active {
+    background: var(--seg-active); color: var(--text); box-shadow: var(--seg-shadow);
+  }
+
+  .field-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 6px;
+  }
+  .field-label { font-weight: 500; font-size: 13px; }
+  .field-hint { font-size: 11.5px; color: var(--text-tertiary); }
+
+  .copy-input {
+    display: flex; align-items: center; gap: 8px;
+    background: var(--input-bg); border: 1px solid var(--input-border);
+    border-radius: 8px; padding: 7px 10px;
+    font: 12.5px/1.3 var(--font-mono); color: var(--text);
+  }
+  .copy-input span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .copy-icon {
+    background: none; border: none; color: var(--text-secondary); cursor: pointer;
+    padding: 2px 4px; border-radius: 4px; font-size: 12px;
+  }
+  .copy-icon:hover { background: var(--surface-subtle); color: var(--text); }
+
+  .models-toolbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    padding-bottom: 12px; border-bottom: 1px solid var(--divider);
+  }
+  .chips {
+    display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 0;
+  }
+  .chip {
+    padding: 6px 11px; border-radius: 8px; font: 12px/1.2 var(--font-mono);
+    background: var(--chip-off-bg); border: 1px solid transparent; color: var(--text-secondary);
+    cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    transition: all .12s ease;
+  }
+  .chip.on {
+    background: var(--chip-on-bg); border-color: var(--accent-border);
+    color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+  }
+  .chip .check { color: var(--accent); font-weight: 700; display: none; }
+  .chip.on .check { display: inline; }
+
+  .add-row {
+    display: flex; gap: 8px; padding-top: 12px; border-top: 1px solid var(--divider);
+  }
+  input[type="text"], select {
+    height: 32px; padding: 0 10px; border-radius: 8px;
+    border: 1px solid var(--input-border); background: var(--input-bg);
+    color: var(--text); font: 12.5px var(--font-sans); outline: none;
+  }
+  input[type="text"]:focus, select:focus { border-color: var(--accent); }
+  .add-row input { flex: 1; }
+
+  .accordion-head {
+    display: flex; align-items: center; justify-content: space-between;
+    cursor: pointer; user-select: none;
+  }
+  .accordion-title { font-weight: 500; font-size: 13px; }
+  .accordion-sub { font-size: 12px; color: var(--text-secondary); margin-left: 8px; font-weight: 400; }
+  .accordion-body { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--divider); display: none; }
+  .accordion-body.open { display: block; }
+  .adv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+  @media (max-width: 720px) { .adv-grid { grid-template-columns: 1fr; } }
+
+  pre.out {
+    background: var(--surface-subtle); border: 1px solid var(--border);
+    border-radius: 8px; padding: 10px 12px; margin: 10px 0 0;
+    font: 12px/1.45 var(--font-mono); white-space: pre-wrap; max-height: 200px; overflow: auto;
+  }
+  .log-list { font: 11.5px/1.5 var(--font-mono); color: var(--text-secondary); max-height: 150px; overflow: auto; }
+
+  .bottom-bar {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    background: var(--bar-bg); backdrop-filter: blur(14px);
+    border-top: 1px solid var(--border);
+    padding: 10px 28px;
+  }
+  .bottom-inner {
+    max-width: 960px; margin: 0 auto;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .bottom-left { display: flex; gap: 16px; }
+
+  .toast {
+    position: fixed; bottom: 64px; left: 50%; transform: translateX(-50%) translateY(8px);
+    background: var(--toast-bg); color: var(--toast-text);
+    padding: 8px 14px; border-radius: 999px; font-size: 12.5px;
+    opacity: 0; pointer-events: none; transition: all .18s ease; z-index: 99;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <div class="header">
-    <div class="brand">
+<div class="page">
+  <header class="header">
+    <div class="header-left">
+      <div class="app-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2L12 2Z"/></svg>
+      </div>
       <div>
-        <h1>Gemini Web Bridge</h1>
-        <small>Gemini 网页端 DevMode + 沙箱 MCP + Chromium CDP 桥接控制台</small>
+        <div class="app-title">Gemini Web Bridge</div>
+        <div id="addrCopy" class="app-sub" title="点击复制本地网关地址">
+          <span id="addrText">127.0.0.1:14328</span>
+          <span>❐</span>
+        </div>
       </div>
     </div>
-    <div class="row" style="margin-top:0">
-      <button id="btnRefresh">刷新状态</button>
-      <button id="btnOpenGemini" class="primary">打开 Gemini DevMode</button>
+    <div class="toggle-wrap">
+      <span id="enabledLabel">已启用</span>
+      <button id="enabledSwitch" class="switch" type="button" aria-label="本地网关状态"></button>
     </div>
-  </div>
+  </header>
 
-  <div class="grid">
+  <section>
+    <div class="section-head">
+      <span class="section-title">账号与 MCP 隧道</span>
+    </div>
     <div class="card">
-      <h2>浏览器与登录 <span id="badgeBrowser" class="badge">检测中</span></h2>
-      <div id="browserInfo" class="hint">正在连接 Chrome CDP…</div>
-      <div class="row">
-        <button id="btnOpenGemini2">打开 / 聚焦标签页</button>
+      <div class="status-row">
+        <div class="status-info">
+          <span id="browserDot" class="dot warn"></span>
+          <div>
+            <span id="browserStatusText" class="status-text">正在读取浏览器登录状态…</span>
+            <span id="browserMeta" class="status-meta"></span>
+          </div>
+        </div>
+        <div class="btn-group">
+          <button id="btnOpenGemini" class="btn">打开 Gemini</button>
+          <button id="btnTunnelToggle" class="btn">启动 MCP 隧道</button>
+          <button id="btnLinkMcp" class="btn primary">一键关联 MCP</button>
+        </div>
+      </div>
+      <div class="mcp-bar">
+        <span id="tunnelDot" class="dot"></span>
+        <div id="mcpUrlText" class="mcp-url">尚未启动 Cloudflare Quick Tunnel（仅暴露沙箱 read_inbox / write_outbox）</div>
+        <button id="btnCopyMcp" class="btn subtle">复制 MCP 地址</button>
       </div>
     </div>
+  </section>
 
+  <div class="workspace-grid">
+    <section>
+      <div class="section-head"><span class="section-title">常用设置</span></div>
+      <div class="card">
+        <div class="pref-row">
+          <div class="pref-top">
+            <span class="pref-label">桥接模式</span>
+            <div id="segMode" class="seg">
+              <button data-val="auto" class="active">Auto</button>
+              <button data-val="mcp">MCP 沙箱</button>
+              <button data-val="dom">Direct DOM</button>
+            </div>
+          </div>
+          <div id="modeDesc" class="pref-desc">短消息直连页面极速响应，长上下文自动走沙箱 MCP。</div>
+        </div>
+
+        <div class="pref-row">
+          <div class="pref-top">
+            <span class="pref-label">工具调用桥接</span>
+            <div id="segTools" class="seg">
+              <button data-val="true" class="active">开启</button>
+              <button data-val="false">关闭</button>
+            </div>
+          </div>
+          <div class="pref-desc">将 OpenAI / Anthropic 工具调用映射为 Agent 兼容格式。</div>
+        </div>
+
+        <div class="pref-row">
+          <div class="pref-top">
+            <span class="pref-label">MCP 工具确认卡</span>
+            <div id="segApprove" class="seg">
+              <button data-val="true" class="active">自动允许</button>
+              <button data-val="false">手动确认</button>
+            </div>
+          </div>
+          <div class="pref-desc">Gemini 弹出 MCP 执行确认按钮时自动放行。</div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="section-head"><span class="section-title">接入其他软件</span></div>
+      <div class="card">
+        <div class="pref-row">
+          <div class="field-head">
+            <span class="field-label">接口地址</span>
+            <span class="field-hint">填到 Cherry Studio / Claude Code / Cursor 等软件</span>
+          </div>
+          <div class="copy-input">
+            <span id="endpointUrl">http://127.0.0.1:14328/v1</span>
+            <button id="btnCopyEndpoint" class="copy-icon" title="复制地址">❐</button>
+          </div>
+          <div style="margin-top:10px">
+            <div id="segProto" class="seg">
+              <button data-proto="responses">OpenAI Responses</button>
+              <button data-proto="openai" class="active">OpenAI 兼容</button>
+              <button data-proto="anthropic">Anthropic 兼容</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="pref-row">
+          <div class="field-head">
+            <span class="field-label">访问密钥 (API Key)</span>
+            <span class="field-hint">外部软件请求时必填</span>
+          </div>
+          <div class="copy-input">
+            <span id="apiKeyText">-</span>
+            <button id="btnCopyKey" class="copy-icon" title="复制密钥">❐</button>
+          </div>
+          <div style="margin-top:8px">
+            <button id="btnRotateKey" class="link-btn accent">+ 轮换密钥</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section>
+    <div class="section-head">
+      <span class="section-title">可用模型</span>
+      <div class="section-actions">
+        <button id="btnSelectAll" class="link-btn">全选</button>
+        <button id="btnClearAll" class="link-btn">清空</button>
+      </div>
+    </div>
     <div class="card">
-      <h2>沙箱 MCP 与公网隧道 <span id="badgeTunnel" class="badge">未启动</span></h2>
-      <div class="hint">仅开放 <code>read_inbox</code> 与 <code>write_outbox</code>，无 Shell 权限。</div>
-      <div class="row">
-        <div id="mcpUrl" class="mono">尚未启动 Cloudflare Quick Tunnel</div>
-        <button id="btnCopyMcp">复制</button>
+      <div class="models-toolbar">
+        <div id="segModelFilter" class="seg">
+          <button data-filter="all" class="active">全部</button>
+          <button data-filter="selected">已选</button>
+          <button data-filter="g4">Gemini 4</button>
+          <button data-filter="g3">Gemini 3</button>
+        </div>
+        <button id="btnRefreshModels" class="btn">↻ 刷新模型</button>
       </div>
-      <div class="row">
-        <button id="btnStartTunnel" class="primary">启动隧道</button>
-        <button id="btnStopTunnel">停止隧道</button>
-        <button id="btnLinkMcp" class="primary">一键关联 MCP 到 Gemini</button>
+      <div id="modelChips" class="chips"></div>
+      <div class="add-row">
+        <input id="customModelInput" type="text" placeholder="手动添加自定义模型 ID…">
+        <button id="btnAddModel" class="btn">添加</button>
       </div>
     </div>
-  </div>
+  </section>
 
-  <div class="card">
-    <h2>本地 OpenAI / Anthropic 网关 <span id="badgeGateway" class="badge ok">运行中</span></h2>
-    <div class="grid">
-      <div>
-        <label>OpenAI Base URL</label>
-        <div id="openaiUrl" class="mono">-</div>
+  <section>
+    <div class="card">
+      <div id="advToggle" class="accordion-head">
+        <div>
+          <span class="accordion-title">高级设置与连通性检测</span>
+          <span class="accordion-sub">Chrome CDP 地址、自定义隧道域名、实时测试与日志</span>
+        </div>
+        <span id="advArrow" style="color:var(--text-tertiary)">›</span>
       </div>
-      <div>
-        <label>Anthropic Base URL</label>
-        <div id="anthropicUrl" class="mono">-</div>
-      </div>
-    </div>
-    <label>API Key（给外部客户端用，Magpie 内置插件无需手填）</label>
-    <div class="row">
-      <div id="apiKey" class="mono">-</div>
-      <button id="btnCopyKey">复制</button>
-      <button id="btnRotateKey">轮换密钥</button>
-    </div>
-  </div>
+      <div id="advBody" class="accordion-body">
+        <div class="adv-grid">
+          <div>
+            <div class="field-head"><span class="field-label">Chrome CDP 地址</span></div>
+            <input id="setCdpUrl" type="text" style="width:100%" placeholder="http://127.0.0.1:29229">
+          </div>
+          <div>
+            <div class="field-head"><span class="field-label">自定义 MCP 公网域名（可选）</span></div>
+            <input id="setCustomMcp" type="text" style="width:100%" placeholder="https://mcp.example.com">
+          </div>
+        </div>
 
-  <div class="card">
-    <h2>连通性测试</h2>
-    <div class="grid">
-      <div>
-        <label>模型</label>
-        <select id="testModel"></select>
-      </div>
-      <div>
-        <label>测试提示词</label>
-        <input id="testPrompt" value="Reply with exactly: OK">
-      </div>
-    </div>
-    <div class="row">
-      <button id="btnRunTest" class="primary">发送测试请求</button>
-      <span id="testMeta" class="hint" style="margin:0"></span>
-    </div>
-    <pre id="testOut" class="out" hidden></pre>
-  </div>
+        <div style="padding-top:10px;border-top:1px solid var(--divider)">
+          <div class="field-head"><span class="field-label">连通性测试</span><span id="testMeta" class="field-hint"></span></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <select id="testModel" style="min-width:190px"></select>
+            <input id="testPrompt" type="text" style="flex:1;min-width:200px" value="Reply with exactly: OK">
+            <button id="btnRunTest" class="btn primary">发送测试请求</button>
+          </div>
+          <pre id="testOut" class="out" hidden></pre>
+        </div>
 
-  <div class="card">
-    <h2>设置</h2>
-    <div class="grid">
-      <div>
-        <label>桥接模式</label>
-        <select id="setBridgeMode">
-          <option value="auto">Auto（隧道在线走 MCP，否则走 DOM）</option>
-          <option value="mcp">Sandboxed MCP（DevMode）</option>
-          <option value="dom">Direct Browser DOM</option>
-        </select>
-      </div>
-      <div>
-        <label>Chrome CDP 地址</label>
-        <input id="setCdpUrl" placeholder="http://127.0.0.1:29229">
-      </div>
-      <div>
-        <label>自定义 MCP 公网域名（可选，留空用 Quick Tunnel）</label>
-        <input id="setCustomMcp" placeholder="https://mcp.example.com">
+        <div style="margin-top:14px;padding-top:10px;border-top:1px solid var(--divider)">
+          <div class="field-head"><span class="field-label">最近日志</span></div>
+          <div id="logs" class="log-list">暂无记录</div>
+        </div>
       </div>
     </div>
-    <div class="row">
-      <label style="display:flex;align-items:center;gap:6px;margin:0"><input id="setAutoApprove" type="checkbox" style="width:auto"> 自动点击 MCP 工具确认卡</label>
-      <label style="display:flex;align-items:center;gap:6px;margin:0"><input id="setToolBridge" type="checkbox" style="width:auto"> 启用工具调用桥接（Agent）</label>
-      <button id="btnSaveSettings" class="primary">保存设置</button>
-    </div>
-  </div>
+  </section>
+</div>
 
-  <div class="card">
-    <h2>最近日志</h2>
-    <div id="logs" class="hint">暂无记录</div>
+<div class="bottom-bar">
+  <div class="bottom-inner">
+    <div class="bottom-left">
+      <button id="btnCopyJson" class="link-btn">复制 JSON</button>
+      <button id="btnReset" class="link-btn">还原</button>
+      <button id="btnRefresh" class="link-btn">刷新</button>
+    </div>
+    <button id="btnSave" class="btn primary" style="height:32px;padding:0 18px">保存</button>
   </div>
 </div>
+
+<div id="toast" class="toast"></div>
 
 <script>
   const UI_TOKEN = __GWB_UI_TOKEN__;
   let currentState = null;
+  let draft = { bridgeMode: "auto", toolBridge: true, autoApproveTools: true, cdpUrl: "", customMcpBaseUrl: "" };
+  let selectedModels = new Set();
+  let customModels = [];
+  let modelFilter = "all";
+  let activeProto = "openai";
+
+  const MODE_DESC = {
+    auto: "短消息直连页面极速响应，长上下文自动走沙箱 MCP。",
+    mcp: "强制通过 Cloudflare 隧道与沙箱 MCP（read_inbox / write_outbox）收发任务。",
+    dom: "仅通过本机 Chrome CDP 页面直连对话，不依赖公网隧道。",
+  };
+
+  // Sync light/dark theme with Magpie query param or system preference
+  (function syncTheme() {
+    const q = new URLSearchParams(location.search).get("theme");
+    if (q === "dark" || (!q && window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches)) {
+      document.documentElement.dataset.theme = "dark";
+    }
+  })();
+
+  function toast(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.remove("show"), 2000);
+  }
 
   async function api(path, opts = {}) {
     const res = await fetch(path, {
@@ -192,10 +567,58 @@
     return res.json();
   }
 
-  function setBadge(id, text, cls) {
-    const el = document.getElementById(id);
-    el.textContent = text;
-    el.className = "badge " + (cls || "");
+  function updateEndpointDisplay() {
+    const port = currentState?.port || 14328;
+    const base = `http://127.0.0.1:${port}`;
+    const map = {
+      responses: `${base}/v1/responses`,
+      openai: `${base}/v1`,
+      anthropic: base,
+    };
+    document.getElementById("endpointUrl").textContent = map[activeProto] || `${base}/v1`;
+  }
+
+  function renderSeg(id, value) {
+    const wrap = document.getElementById(id);
+    for (const btn of wrap.querySelectorAll("button")) {
+      btn.classList.toggle("active", btn.dataset.val === String(value));
+    }
+  }
+
+  function renderModels() {
+    const baseList = (currentState?.models || []).map((m) => m.id);
+    const all = Array.from(new Set([...baseList, ...customModels]));
+    const filtered = all.filter((id) => {
+      if (modelFilter === "selected") return selectedModels.has(id);
+      if (modelFilter === "g4") return id.includes("gemini-4") || id.includes("auto");
+      if (modelFilter === "g3") return id.includes("gemini-3");
+      return true;
+    });
+
+    const box = document.getElementById("modelChips");
+    box.innerHTML = "";
+    for (const id of filtered) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "chip" + (selectedModels.has(id) ? " on" : "");
+      btn.innerHTML = `<span class="check">✓</span><span>${id}</span>`;
+      btn.onclick = () => {
+        if (selectedModels.has(id)) selectedModels.delete(id);
+        else selectedModels.add(id);
+        renderModels();
+      };
+      box.appendChild(btn);
+    }
+
+    const sel = document.getElementById("testModel");
+    const prev = sel.value;
+    sel.innerHTML = "";
+    for (const id of all) {
+      const opt = document.createElement("option");
+      opt.value = id; opt.textContent = id;
+      sel.appendChild(opt);
+    }
+    if (prev && all.includes(prev)) sel.value = prev;
   }
 
   async function loadStatus() {
@@ -203,141 +626,231 @@
     if (!data.ok) return;
     currentState = data;
 
-    // Browser
+    const port = data.port || 14328;
+    document.getElementById("addrText").textContent = `127.0.0.1:${port}`;
+    updateEndpointDisplay();
+    document.getElementById("apiKeyText").textContent = data.apiKey || "-";
+
+    // Browser status
     const b = data.browser || {};
+    const bDot = document.getElementById("browserDot");
     if (b.loggedIn) {
-      setBadge("badgeBrowser", "已登录就绪", "ok");
-      document.getElementById("browserInfo").textContent = (b.browser || "Chrome") + " · " + (b.tabUrl || "");
+      bDot.className = "dot ok";
+      document.getElementById("browserStatusText").textContent = "已登录 Gemini Web";
+      document.getElementById("browserMeta").textContent = b.tabUrl ? `· ${b.tabUrl}` : "";
     } else if (b.cdpConnected) {
-      setBadge("badgeBrowser", b.geminiTabOpen ? "待登录 Google" : "未打开 Gemini", "warn");
-      document.getElementById("browserInfo").textContent = "CDP 已连接 (" + b.cdpUrl + ")，请点击「打开 Gemini DevMode」登录 Google 账号。";
+      bDot.className = "dot warn";
+      document.getElementById("browserStatusText").textContent = b.geminiTabOpen ? "待登录 Google 账号" : "CDP 已连接，未打开 Gemini 标签页";
+      document.getElementById("browserMeta").textContent = `· ${b.cdpUrl || ""}`;
     } else {
-      setBadge("badgeBrowser", "未连接 CDP", "err");
-      document.getElementById("browserInfo").textContent = b.error || "Chrome CDP 未连接";
+      bDot.className = "dot err";
+      document.getElementById("browserStatusText").textContent = "未连接 Chrome CDP";
+      document.getElementById("browserMeta").textContent = b.error || "";
     }
 
-    // Tunnel
+    // Tunnel status
     const t = data.tunnel || {};
+    const tDot = document.getElementById("tunnelDot");
+    const tBtn = document.getElementById("btnTunnelToggle");
     if (t.running && t.mcpUrl) {
-      setBadge("badgeTunnel", t.mode === "custom" ? "自定义域名" : "隧道在线", "ok");
-      document.getElementById("mcpUrl").textContent = t.mcpUrl;
+      tDot.className = "dot ok";
+      document.getElementById("mcpUrlText").textContent = t.mcpUrl;
+      tBtn.textContent = "停止隧道";
     } else {
-      setBadge("badgeTunnel", t.error ? "异常" : "未启动", t.error ? "err" : "warn");
-      document.getElementById("mcpUrl").textContent = t.error || "点击「启动隧道」生成公网 MCP 端点";
+      tDot.className = t.error ? "dot err" : "dot warn";
+      document.getElementById("mcpUrlText").textContent = t.error || "尚未启动 Cloudflare Quick Tunnel（仅暴露沙箱 read_inbox / write_outbox）";
+      tBtn.textContent = "启动 MCP 隧道";
     }
 
-    // Gateway
-    document.getElementById("openaiUrl").textContent = data.gateway.openaiBaseUrl;
-    document.getElementById("anthropicUrl").textContent = data.gateway.anthropicBaseUrl;
-    document.getElementById("apiKey").textContent = data.gateway.apiKey;
-
-    // Models
-    const sel = document.getElementById("testModel");
-    if (sel.options.length === 0) {
-      for (const m of data.models || []) {
-        const opt = document.createElement("option");
-        opt.value = m.id;
-        opt.textContent = m.name + " (" + m.id + ")";
-        sel.appendChild(opt);
-      }
-    }
-
-    // Settings
+    // Draft settings
     const s = data.settings || {};
-    document.getElementById("setBridgeMode").value = s.bridgeMode || "auto";
-    document.getElementById("setCdpUrl").value = s.cdpUrl || "";
-    document.getElementById("setCustomMcp").value = s.customMcpBaseUrl || "";
-    document.getElementById("setAutoApprove").checked = s.autoApproveTools !== false;
-    document.getElementById("setToolBridge").checked = s.toolBridge !== false;
+    draft = {
+      bridgeMode: s.bridgeMode || "auto",
+      toolBridge: s.toolBridge !== false,
+      autoApproveTools: s.autoApproveTools !== false,
+      cdpUrl: s.cdpUrl || "",
+      customMcpBaseUrl: s.customMcpBaseUrl || "",
+    };
+    renderSeg("segMode", draft.bridgeMode);
+    document.getElementById("modeDesc").textContent = MODE_DESC[draft.bridgeMode] || MODE_DESC.auto;
+    renderSeg("segTools", draft.toolBridge);
+    renderSeg("segApprove", draft.autoApproveTools);
+    document.getElementById("setCdpUrl").value = draft.cdpUrl;
+    document.getElementById("setCustomMcp").value = draft.customMcpBaseUrl;
 
-    // Logs
-    const logsEl = document.getElementById("logs");
-    const logs = data.recentLogs || [];
-    if (logs.length === 0) {
-      logsEl.textContent = "暂无记录";
-    } else {
-      logsEl.innerHTML = logs.slice(0, 12).map((l) =>
-        '<div class="log-item"><span>[' + l.type + '] ' + (l.message || (l.model + ' (' + l.transport + ')')) + '</span><span style="color:var(--muted)">' + l.at.slice(11, 19) + '</span></div>'
-      ).join("");
+    if (selectedModels.size === 0 && Array.isArray(data.models)) {
+      for (const m of data.models) selectedModels.add(m.id);
     }
+    renderModels();
+
+    const logs = data.logs || [];
+    document.getElementById("logs").textContent = logs.length
+      ? logs.slice(-20).reverse().map((l) => `[${new Date(l.ts).toLocaleTimeString()}] ${l.level.toUpperCase()} ${l.message}`).join("\n")
+      : "暂无记录";
   }
 
-  document.getElementById("btnRefresh").onclick = loadStatus;
-  const openGemini = async () => {
-    await api("/api/ui/browser/open", { method: "POST", body: JSON.stringify({}) });
-    await loadStatus();
+  // Segmented controls
+  document.getElementById("segMode").onclick = (e) => {
+    const v = e.target.closest("button")?.dataset?.val;
+    if (!v) return;
+    draft.bridgeMode = v;
+    renderSeg("segMode", v);
+    document.getElementById("modeDesc").textContent = MODE_DESC[v] || "";
   };
-  document.getElementById("btnOpenGemini").onclick = openGemini;
-  document.getElementById("btnOpenGemini2").onclick = openGemini;
-
-  document.getElementById("btnStartTunnel").onclick = async () => {
-    setBadge("badgeTunnel", "启动中…", "warn");
-    await api("/api/ui/tunnel/start", { method: "POST", body: "{}" });
-    await loadStatus();
+  document.getElementById("segTools").onclick = (e) => {
+    const v = e.target.closest("button")?.dataset?.val;
+    if (!v) return;
+    draft.toolBridge = v === "true";
+    renderSeg("segTools", draft.toolBridge);
   };
-  document.getElementById("btnStopTunnel").onclick = async () => {
-    await api("/api/ui/tunnel/stop", { method: "POST", body: "{}" });
-    await loadStatus();
+  document.getElementById("segApprove").onclick = (e) => {
+    const v = e.target.closest("button")?.dataset?.val;
+    if (!v) return;
+    draft.autoApproveTools = v === "true";
+    renderSeg("segApprove", draft.autoApproveTools);
   };
-  document.getElementById("btnLinkMcp").onclick = async () => {
-    const mcpUrl = currentState?.tunnel?.mcpUrl || "";
-    if (!mcpUrl) {
-      alert("请先启动隧道获取公网 MCP URL");
-      return;
+  document.getElementById("segProto").onclick = (e) => {
+    const p = e.target.closest("button")?.dataset?.proto;
+    if (!p) return;
+    activeProto = p;
+    for (const b of document.querySelectorAll("#segProto button")) {
+      b.classList.toggle("active", b.dataset.proto === p);
     }
-    const connectUrl = "https://gemini.google.com/customize/connectors?mcp_url=" + encodeURIComponent(mcpUrl);
-    await api("/api/ui/browser/open", { method: "POST", body: JSON.stringify({ url: connectUrl }) });
+    updateEndpointDisplay();
   };
-  document.getElementById("btnCopyMcp").onclick = () => {
-    const txt = currentState?.tunnel?.mcpUrl;
-    if (txt) navigator.clipboard?.writeText(txt);
+  document.getElementById("segModelFilter").onclick = (e) => {
+    const f = e.target.closest("button")?.dataset?.filter;
+    if (!f) return;
+    modelFilter = f;
+    for (const b of document.querySelectorAll("#segModelFilter button")) {
+      b.classList.toggle("active", b.dataset.filter === f);
+    }
+    renderModels();
   };
-  document.getElementById("btnCopyKey").onclick = () => {
-    const txt = currentState?.gateway?.apiKey;
-    if (txt) navigator.clipboard?.writeText(txt);
+
+  // Actions
+  document.getElementById("addrCopy").onclick = async () => {
+    await navigator.clipboard.writeText(`http://${document.getElementById("addrText").textContent}/v1`);
+    toast("已复制本地网关地址");
+  };
+  document.getElementById("btnCopyEndpoint").onclick = async () => {
+    await navigator.clipboard.writeText(document.getElementById("endpointUrl").textContent);
+    toast("已复制接口地址");
+  };
+  document.getElementById("btnCopyKey").onclick = async () => {
+    await navigator.clipboard.writeText(currentState?.apiKey || "");
+    toast("已复制 API Key");
+  };
+  document.getElementById("btnCopyMcp").onclick = async () => {
+    const u = currentState?.tunnel?.mcpUrl || "";
+    if (!u) return toast("请先启动 MCP 隧道");
+    await navigator.clipboard.writeText(u);
+    toast("已复制沙箱 MCP 地址");
   };
   document.getElementById("btnRotateKey").onclick = async () => {
     await api("/api/ui/rotate-key", { method: "POST", body: JSON.stringify({ target: "api" }) });
     await loadStatus();
+    toast("API Key 已轮换");
   };
-  document.getElementById("btnSaveSettings").onclick = async () => {
+  document.getElementById("btnOpenGemini").onclick = async () => {
+    await api("/api/ui/browser/open", { method: "POST", body: JSON.stringify({ url: "https://gemini.google.com/app" }) });
+    await loadStatus();
+    toast("已在 Chrome 打开 Gemini");
+  };
+  document.getElementById("btnTunnelToggle").onclick = async () => {
+    const running = Boolean(currentState?.tunnel?.running);
+    toast(running ? "正在停止隧道…" : "正在启动 Cloudflare Quick Tunnel…");
+    await api(running ? "/api/ui/tunnel/stop" : "/api/ui/tunnel/start", { method: "POST", body: "{}" });
+    await loadStatus();
+    toast(running ? "隧道已停止" : "隧道已启动");
+  };
+  document.getElementById("btnLinkMcp").onclick = async () => {
+    const mcpUrl = currentState?.tunnel?.mcpUrl || "";
+    if (!mcpUrl) return toast("请先点击「启动 MCP 隧道」");
+    const connectUrl = "https://gemini.google.com/customize/connectors?mcp_url=" + encodeURIComponent(mcpUrl);
+    await api("/api/ui/browser/open", { method: "POST", body: JSON.stringify({ url: connectUrl }) });
+    toast("已打开 Gemini 自定义 MCP 关联页");
+  };
+
+  document.getElementById("btnSelectAll").onclick = () => {
+    for (const m of currentState?.models || []) selectedModels.add(m.id);
+    for (const id of customModels) selectedModels.add(id);
+    renderModels();
+  };
+  document.getElementById("btnClearAll").onclick = () => {
+    selectedModels.clear();
+    renderModels();
+  };
+  document.getElementById("btnRefreshModels").onclick = async () => {
+    await loadStatus();
+    toast("模型列表已刷新");
+  };
+  document.getElementById("btnAddModel").onclick = () => {
+    const input = document.getElementById("customModelInput");
+    const id = input.value.trim();
+    if (!id) return;
+    if (!customModels.includes(id)) customModels.push(id);
+    selectedModels.add(id);
+    input.value = "";
+    renderModels();
+    toast(`已添加模型 ${id}`);
+  };
+
+  document.getElementById("advToggle").onclick = () => {
+    const body = document.getElementById("advBody");
+    const open = body.classList.toggle("open");
+    document.getElementById("advArrow").textContent = open ? "⌄" : "›";
+  };
+
+  document.getElementById("btnRunTest").onclick = async () => {
+    const out = document.getElementById("testOut");
+    const meta = document.getElementById("testMeta");
+    out.hidden = false;
+    out.textContent = "正在通过 Chrome CDP 调用 Gemini Web…";
+    meta.textContent = "";
+    const t0 = Date.now();
+    const res = await api("/api/ui/test", {
+      method: "POST",
+      body: JSON.stringify({
+        model: document.getElementById("testModel").value,
+        prompt: document.getElementById("testPrompt").value,
+      }),
+    });
+    const ms = Date.now() - t0;
+    meta.textContent = res.ok ? `耗时 ${ms} ms · ${res.via || "bridge"}` : `失败 (${ms} ms)`;
+    out.textContent = res.ok ? (res.text || "(空响应)") : `错误：${res.error || "unknown"}`;
+    await loadStatus();
+  };
+
+  document.getElementById("btnSave").onclick = async () => {
     await api("/api/ui/settings", {
       method: "POST",
       body: JSON.stringify({
-        bridgeMode: document.getElementById("setBridgeMode").value,
-        cdpUrl: document.getElementById("setCdpUrl").value,
-        customMcpBaseUrl: document.getElementById("setCustomMcp").value,
-        autoApproveTools: document.getElementById("setAutoApprove").checked,
-        toolBridge: document.getElementById("setToolBridge").checked,
+        bridgeMode: draft.bridgeMode,
+        cdpUrl: document.getElementById("setCdpUrl").value.trim(),
+        customMcpBaseUrl: document.getElementById("setCustomMcp").value.trim(),
+        autoApproveTools: draft.autoApproveTools,
+        toolBridge: draft.toolBridge,
       }),
     });
     await loadStatus();
+    toast("设置已保存");
   };
-  document.getElementById("btnRunTest").onclick = async () => {
-    const btn = document.getElementById("btnRunTest");
-    const out = document.getElementById("testOut");
-    const meta = document.getElementById("testMeta");
-    btn.disabled = true;
-    meta.textContent = "请求中…";
-    out.hidden = false;
-    out.textContent = "正在通过 Gemini Web Bridge 发送测试请求…";
-    try {
-      const res = await api("/api/ui/test", {
-        method: "POST",
-        body: JSON.stringify({
-          model: document.getElementById("testModel").value,
-          prompt: document.getElementById("testPrompt").value,
-        }),
-      });
-      meta.textContent = res.ok ? "成功 (" + res.elapsedMs + "ms)" : "失败";
-      out.textContent = JSON.stringify(res.data || res, null, 2);
-    } catch (e) {
-      meta.textContent = "请求异常";
-      out.textContent = String(e);
-    } finally {
-      btn.disabled = false;
-      loadStatus();
-    }
+  document.getElementById("btnRefresh").onclick = async () => {
+    await loadStatus();
+    toast("状态已刷新");
+  };
+  document.getElementById("btnReset").onclick = async () => {
+    await loadStatus();
+    toast("已还原为当前配置");
+  };
+  document.getElementById("btnCopyJson").onclick = async () => {
+    await navigator.clipboard.writeText(JSON.stringify({
+      port: currentState?.port,
+      settings: draft,
+      models: Array.from(selectedModels),
+    }, null, 2));
+    toast("已复制配置 JSON");
   };
 
   loadStatus();
