@@ -1,6 +1,6 @@
 {
   "name": "gemini-mcp-bridge",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Unofficial Magpie plugin bridging Google Gemini Web (DevMode + Sandboxed MCP / CDP) to OpenAI & Anthropic APIs with a local gateway and console.",
   "type": "module",
   "main": "./opencode.mjs",
