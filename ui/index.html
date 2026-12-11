@@ -556,7 +556,8 @@
   }
 
   async function api(path, opts = {}) {
-    const res = await fetch(path, {
+    const clean = String(path || "").replace(/^\/+/, "");
+    const res = await fetch(clean, {
       ...opts,
       headers: {
         "Content-Type": "application/json",

@@ -176,14 +176,20 @@ export async function startServer({
       }
     }
 
-    const isHealth = pathname === "/health"
+    const isHealth = pathname === "/health" || pathname === "/health.svg"
     const isUiApi = pathname.startsWith("/api/ui/")
     const origin = req.headers.origin
 
-    // Origin protection: block untrusted web origins
+    // Origin protection: block untrusted web origins (allow own origins, Magpie reverse-proxy with valid UI token, or null origin on health/UI API)
     if (origin) {
       const lower = String(origin).toLowerCase()
-      const allowed = ownOrigins(actualPort).has(lower) || (origin === "null" && (isHealth || isUiApi))
+      const hasValidUiToken = isUiApi && checkUiAuth(req)
+      const isLocalOrigin = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(lower)
+      const allowed =
+        ownOrigins(actualPort).has(lower) ||
+        hasValidUiToken ||
+        (isHealth && (isLocalOrigin || origin === "null")) ||
+        (origin === "null" && isUiApi)
       if (!allowed) {
         return sendJson(res, 403, { error: { message: "Forbidden Origin", type: "forbidden_origin" } })
       }
@@ -210,8 +216,19 @@ export async function startServer({
       }
     }
 
+    // Health check SVG probe (for Magpie boot.js CSP-safe readiness probe)
+    if (req.method === "GET" && pathname === "/health.svg") {
+      res.writeHead(200, {
+        "Content-Type": "image/svg+xml; charset=utf-8",
+        "Cache-Control": "no-store",
+        ...cors,
+      })
+      res.end('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>')
+      return
+    }
+
     // Health check (public to loopback & Magpie sandboxed panel)
-    if (req.method === "GET" && isHealth) {
+    if (req.method === "GET" && pathname === "/health") {
       return sendJson(
         res,
         200,
