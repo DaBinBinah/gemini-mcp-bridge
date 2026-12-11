@@ -99,6 +99,7 @@
       <div class="row">
         <button id="btnStartTunnel" class="primary">启动隧道</button>
         <button id="btnStopTunnel">停止隧道</button>
+        <button id="btnLinkMcp" class="primary">一键关联 MCP 到 Gemini</button>
       </div>
     </div>
   </div>
@@ -277,6 +278,15 @@
   document.getElementById("btnStopTunnel").onclick = async () => {
     await api("/api/ui/tunnel/stop", { method: "POST", body: "{}" });
     await loadStatus();
+  };
+  document.getElementById("btnLinkMcp").onclick = async () => {
+    const mcpUrl = currentState?.tunnel?.mcpUrl || "";
+    if (!mcpUrl) {
+      alert("请先启动隧道获取公网 MCP URL");
+      return;
+    }
+    const connectUrl = "https://gemini.google.com/customize/connectors?mcp_url=" + encodeURIComponent(mcpUrl);
+    await api("/api/ui/browser/open", { method: "POST", body: JSON.stringify({ url: connectUrl }) });
   };
   document.getElementById("btnCopyMcp").onclick = () => {
     const txt = currentState?.tunnel?.mcpUrl;

@@ -17,6 +17,7 @@ import {
   parseChatRequest,
   parseResponsesRequest,
 } from "./lib/translator.mjs"
+import { StateStore } from "./lib/store.mjs"
 
 const VIRTUAL_BASE_URL = "https://gemini-web-bridge.local/v1"
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -47,26 +48,39 @@ function getNumberOption(magpie, key, fallback) {
   return Number.isFinite(n) && n > 0 ? n : fallback
 }
 
+async function probeExistingGateway(port) {
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/health`, {
+      signal: AbortSignal.timeout(1200),
+    })
+    if (!res.ok) return false
+    const data = await res.json().catch(() => null)
+    return Boolean(data?.ok && data?.service === PROVIDER_ID)
+  } catch {
+    return false
+  }
+}
+
 function ensureLocalService(port, { autoStartTunnel = false } = {}) {
   if (!localServerPromise) {
-    localServerPromise = import(pathToFileURL(path.join(HERE, "server.mjs")).href)
-      .then((m) =>
-        m.startServer({
-          port,
-          autoStartTunnel,
-          silentOnBusy: true,
-          releaseOnStdinEnd: Boolean(process.versions?.bun || process.env.MAGPIE_PLUGIN_HOST),
-        }),
-      )
-      .then((svc) => {
-        localServiceRef = svc
-        return svc
+    localServerPromise = (async () => {
+      if (await probeExistingGateway(port)) {
+        return { port, reused: true, stop: async () => {} }
+      }
+      const m = await import(pathToFileURL(path.join(HERE, "server.mjs")).href)
+      const svc = await m.startServer({
+        port,
+        autoStartTunnel,
+        silentOnBusy: true,
+        releaseOnStdinEnd: Boolean(process.versions?.bun || process.env.MAGPIE_PLUGIN_HOST),
       })
-      .catch((err) => {
-        localServerPromise = null
-        console.error(`[${PROVIDER_ID}] failed to start local gateway:`, err?.message || err)
-        return null
-      })
+      localServiceRef = svc
+      return svc
+    })().catch((err) => {
+      localServerPromise = null
+      console.error(`[${PROVIDER_ID}] failed to start local gateway:`, err?.message || err)
+      return null
+    })
   }
   return localServerPromise
 }
@@ -225,6 +239,21 @@ export const GeminiWebBridgePlugin = async (input = {}, options = {}) => {
             const autoTunnel = getBoolOption(magpie, "auto_tunnel", false)
 
             const svc = await ensureLocalService(port, { autoStartTunnel: autoTunnel })
+            if (svc?.reused) {
+              const pathname = (() => {
+                try {
+                  return new URL(url, `http://${DEFAULT_LOCAL_HOST}:${port}`).pathname
+                } catch {
+                  return "/v1/chat/completions"
+                }
+              })()
+              const target = `http://${DEFAULT_LOCAL_HOST}:${port}${pathname}`
+              const localApiKey = new StateStore().get().apiKey
+              const headers = new Headers(init?.headers || {})
+              if (localApiKey) headers.set("authorization", `Bearer ${localApiKey}`)
+              if (!headers.has("content-type")) headers.set("content-type", "application/json")
+              return globalThis.fetch(target, { ...init, headers, signal })
+            }
             if (!svc?.driver) {
               return buildProtocolErrorResponse(
                 "chat",
