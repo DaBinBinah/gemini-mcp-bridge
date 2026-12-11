@@ -1,6 +1,6 @@
 <p align="center"><img src="page/icon.png" width="96" alt="Gemini Web Bridge"></p>
 
-# Gemini Web Bridge (`gemini_web-bridge`)
+# Gemini Web Bridge (`gemini-web-bridge`)
 
 用你自己的 Google Gemini 网页端（`gemini.google.com/devmode`），通过 **沙箱化 MCP（`read_inbox` / `write_outbox`）+ Chromium CDP** 桥接到 [Magpie](https://github.com/yetone/magpie) 与 OpenAI / Anthropic 客户端，无需逆向 Google 私有接口，自带本地网关与控制台。
 
@@ -15,7 +15,7 @@
 ## 安装与使用
 
 ```bash
-magpie plugin add github:DaBinBinah/gemini_web-bridge
+magpie plugin add github:DaBinBinah/gemini-web-bridge
 magpie plugin login gemini-web-bridge
 ```
 

@@ -1,5 +1,5 @@
 {
-  "name": "gemini_web-bridge",
+  "name": "gemini-web-bridge",
   "version": "0.1.0",
   "description": "Unofficial Magpie plugin bridging Google Gemini Web (DevMode + Sandboxed MCP / CDP) to OpenAI & Anthropic APIs with a local gateway and console.",
   "type": "module",
