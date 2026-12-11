@@ -4,6 +4,10 @@
 
 用你自己的 Google Gemini 网页端（`gemini.google.com/devmode`），通过 **沙箱化 MCP（`read_inbox` / `write_outbox`）+ Chromium CDP** 桥接到 [Magpie](https://github.com/yetone/magpie) 与 OpenAI / Anthropic 客户端，无需逆向 Google 私有接口，自带本地网关与控制台。
 
+Gemini 网页版和 Google Antigravity 的额度是分开算的。这个 MCP 插件让 Magpie 调用 Gemini 网页版，用的是网页端额度，不占 Antigravity 的额度。
+
+**magpie 喜鹊插件名称：keywords：`gemini-mcp-bridge`**
+
 > 非官方插件，与 Google 无关，属于浏览器网页桥接方案，账号风险自负。
 
 ## 工作原理
