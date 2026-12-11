@@ -1,0 +1,321 @@
+import path from "node:path"
+import { fileURLToPath, pathToFileURL } from "node:url"
+import {
+  DEFAULT_LOCAL_HOST,
+  DEFAULT_LOCAL_PORT,
+  DEFAULT_MODELS,
+  NPM_CHAT,
+  PROVIDER_ID,
+  PROVIDER_NAME,
+  toConfigModel,
+} from "./lib/constants.mjs"
+import {
+  buildModelsListResponse,
+  buildProtocolErrorResponse,
+  executeProtocolRequest,
+  parseAnthropicRequest,
+  parseChatRequest,
+  parseResponsesRequest,
+} from "./lib/translator.mjs"
+
+const VIRTUAL_BASE_URL = "https://gemini-web-bridge.local/v1"
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+
+let localServerPromise = null
+let localServiceRef = null
+let gatewayWatch = null
+
+function getOption(magpie, key, fallback) {
+  try {
+    const val = magpie?.option?.(PROVIDER_ID, key)
+    return val === undefined ? fallback : val
+  } catch {
+    return fallback
+  }
+}
+
+function getBoolOption(magpie, key, fallback = false) {
+  const v = getOption(magpie, key, fallback)
+  if (typeof v === "boolean") return v
+  if (v === "true" || v === "1") return true
+  if (v === "false" || v === "0") return false
+  return fallback
+}
+
+function getNumberOption(magpie, key, fallback) {
+  const n = Number(getOption(magpie, key, fallback))
+  return Number.isFinite(n) && n > 0 ? n : fallback
+}
+
+function ensureLocalService(port, { autoStartTunnel = false } = {}) {
+  if (!localServerPromise) {
+    localServerPromise = import(pathToFileURL(path.join(HERE, "server.mjs")).href)
+      .then((m) =>
+        m.startServer({
+          port,
+          autoStartTunnel,
+          silentOnBusy: true,
+          releaseOnStdinEnd: Boolean(process.versions?.bun || process.env.MAGPIE_PLUGIN_HOST),
+        }),
+      )
+      .then((svc) => {
+        localServiceRef = svc
+        return svc
+      })
+      .catch((err) => {
+        localServerPromise = null
+        console.error(`[${PROVIDER_ID}] failed to start local gateway:`, err?.message || err)
+        return null
+      })
+  }
+  return localServerPromise
+}
+
+async function stopLocalService() {
+  const pending = localServerPromise
+  localServerPromise = null
+  localServiceRef = null
+  const svc = await pending?.catch(() => null)
+  try {
+    await svc?.stop?.()
+  } catch {}
+}
+
+function watchLocalService(magpie, pluginOptions) {
+  let seenOn = false
+  const tick = async () => {
+    const wanted =
+      pluginOptions?.localProxy === true ||
+      pluginOptions?.local_proxy === true ||
+      getBoolOption(magpie, "local_proxy", true)
+    const port = getNumberOption(magpie, "port", pluginOptions?.port || DEFAULT_LOCAL_PORT)
+    const autoTunnel = getBoolOption(magpie, "auto_tunnel", false)
+    if (wanted) {
+      seenOn = true
+      await ensureLocalService(port, { autoStartTunnel: autoTunnel })
+    } else if (seenOn && localServerPromise) {
+      await stopLocalService()
+    }
+  }
+  if (gatewayWatch) clearInterval(gatewayWatch)
+  gatewayWatch = setInterval(() => tick().catch(() => {}), 2500)
+  gatewayWatch.unref?.()
+  return tick().catch(() => {})
+}
+
+function parseRemoteAuthKey(rawKey) {
+  const s = String(rawKey || "").trim()
+  if (!s || s.toLowerCase() === "local") return { mode: "local" }
+  try {
+    const parsed = JSON.parse(s)
+    if (parsed && typeof parsed === "object" && parsed.baseUrl) {
+      return {
+        mode: "remote",
+        baseUrl: String(parsed.baseUrl).replace(/\/+$/, ""),
+        apiKey: String(parsed.apiKey || ""),
+      }
+    }
+  } catch {}
+  if (s.startsWith("http://") || s.startsWith("https://")) {
+    return { mode: "remote", baseUrl: s.replace(/\/+$/, ""), apiKey: "" }
+  }
+  return { mode: "local", apiKey: s }
+}
+
+export const GeminiWebBridgePlugin = async (input = {}, options = {}) => {
+  const magpie = input?.magpie
+  watchLocalService(magpie, options)
+
+  return {
+    auth: {
+      provider: PROVIDER_ID,
+      options: [
+        {
+          key: "local_proxy",
+          type: "boolean",
+          label: "Local Gateway & Console",
+          description: "Run local OpenAI/Anthropic gateway and sidebar console on 127.0.0.1",
+          default: true,
+        },
+        {
+          key: "port",
+          type: "number",
+          label: "Local Port",
+          description: "Loopback port for the local gateway and console (default 14328)",
+          default: DEFAULT_LOCAL_PORT,
+        },
+        {
+          key: "bridge_mode",
+          type: "select",
+          label: "Bridge Mode",
+          description: "auto (MCP when tunnel active, else DOM), mcp (DevMode MCP), or dom (direct page)",
+          default: "auto",
+          options: [
+            { value: "auto", label: "Auto (MCP + DOM fallback)" },
+            { value: "mcp", label: "Sandboxed MCP (DevMode)" },
+            { value: "dom", label: "Direct Browser DOM" },
+          ],
+        },
+        {
+          key: "tool_bridge",
+          type: "boolean",
+          label: "Tool Call Bridge",
+          description: "Bridge OpenAI/Anthropic function tools via prompt tags for coding agents",
+          default: true,
+        },
+        {
+          key: "auto_tunnel",
+          type: "boolean",
+          label: "Auto-Start Cloudflare Tunnel",
+          description: "Automatically start a Quick Tunnel for the sandboxed MCP server on startup",
+          default: false,
+        },
+      ],
+      methods: [
+        {
+          type: "api",
+          label: "Local Gemini Web Browser (CDP + Sandboxed MCP)",
+          prompts: [
+            {
+              type: "text",
+              key: "key",
+              message: 'Enter "local" to use your local Chrome Gemini Web DevMode session (or paste a remote gateway URL)',
+              placeholder: "local",
+            },
+          ],
+          async callback(inputs = {}) {
+            try {
+              const raw = String(inputs?.key || "local").trim() || "local"
+              return { type: "success", key: raw }
+            } catch (err) {
+              return { type: "failed", error: err?.message || String(err || "Sign-in failed") }
+            }
+          },
+        },
+      ],
+      async loader(getAuth) {
+        const stored = typeof getAuth === "function" ? await getAuth().catch(() => null) : getAuth
+        if (!stored) return {}
+
+        const parsedAuth = parseRemoteAuthKey(stored.key || stored.access || "local")
+
+        return {
+          apiKey: parsedAuth.apiKey || "gemini-web-bridge-local",
+          baseURL: parsedAuth.mode === "remote" ? parsedAuth.baseUrl : VIRTUAL_BASE_URL,
+          async fetch(reqInput, init = {}) {
+            const url = typeof reqInput === "string" ? reqInput : reqInput?.url || ""
+            const signal = init?.signal || (typeof reqInput === "object" ? reqInput?.signal : undefined)
+
+            // Forward to remote gateway if configured
+            if (parsedAuth.mode === "remote") {
+              const target = url.startsWith(VIRTUAL_BASE_URL)
+                ? `${parsedAuth.baseUrl}${url.slice(VIRTUAL_BASE_URL.length)}`
+                : url
+              const headers = new Headers(init?.headers || {})
+              if (parsedAuth.apiKey && !headers.has("authorization")) {
+                headers.set("authorization", `Bearer ${parsedAuth.apiKey}`)
+              }
+              return globalThis.fetch(target, { ...init, headers, signal })
+            }
+
+            // Read options dynamically on every request (never cached at plugin init)
+            const port = getNumberOption(magpie, "port", options?.port || DEFAULT_LOCAL_PORT)
+            const bridgeMode = String(getOption(magpie, "bridge_mode", "auto") || "auto")
+            const toolBridge = getBoolOption(magpie, "tool_bridge", true)
+            const autoTunnel = getBoolOption(magpie, "auto_tunnel", false)
+
+            const svc = await ensureLocalService(port, { autoStartTunnel: autoTunnel })
+            if (!svc?.driver) {
+              return buildProtocolErrorResponse(
+                "chat",
+                Object.assign(new Error("Gemini Web Bridge local service is not running"), {
+                  httpStatus: 503,
+                  code: "service_unavailable",
+                }),
+              )
+            }
+
+            const pathname = (() => {
+              try {
+                return new URL(url, `http://${DEFAULT_LOCAL_HOST}:${port}`).pathname
+              } catch {
+                return url
+              }
+            })()
+
+            if (pathname.endsWith("/models") && (init?.method || "GET").toUpperCase() === "GET") {
+              return new Response(JSON.stringify(buildModelsListResponse()), {
+                status: 200,
+                headers: { "Content-Type": "application/json; charset=utf-8" },
+              })
+            }
+
+            let body = {}
+            try {
+              const rawBody =
+                typeof init?.body === "string"
+                  ? init.body
+                  : init?.body instanceof Uint8Array
+                    ? Buffer.from(init.body).toString("utf8")
+                    : ""
+              body = rawBody ? JSON.parse(rawBody) : {}
+            } catch {
+              return buildProtocolErrorResponse(
+                "chat",
+                Object.assign(new Error("Invalid JSON request body"), { httpStatus: 400, code: "invalid_request_error" }),
+              )
+            }
+
+            const isMessages = pathname.endsWith("/messages")
+            const isResponses = pathname.endsWith("/responses")
+            const parsed = isMessages
+              ? parseAnthropicRequest(body)
+              : isResponses
+                ? parseResponsesRequest(body)
+                : parseChatRequest(body)
+
+            return executeProtocolRequest(parsed, svc.driver, {
+              mode: bridgeMode,
+              toolBridge,
+              timeoutMs: svc.store?.get?.().timeoutMs,
+              signal,
+              onComplete({ model, usage }) {
+                if (usage && typeof magpie?.usage === "function") {
+                  try {
+                    magpie.usage(PROVIDER_ID, {
+                      model,
+                      inputTokens: usage.inputTokens,
+                      outputTokens: usage.outputTokens,
+                    })
+                  } catch {}
+                }
+              },
+            })
+          },
+        }
+      },
+    },
+
+    async config(config) {
+      config.provider ??= {}
+      const existing = config.provider[PROVIDER_ID] ?? {}
+      const defaultMap = Object.fromEntries(DEFAULT_MODELS.map((m) => [m.id, toConfigModel(m)]))
+      config.provider[PROVIDER_ID] = {
+        name: PROVIDER_NAME,
+        npm: NPM_CHAT,
+        api: VIRTUAL_BASE_URL,
+        ...existing,
+        models: { ...defaultMap, ...(existing.models ?? {}) },
+      }
+    },
+
+    provider: {
+      id: PROVIDER_ID,
+      async models(providerOrGetAuth, ctx = {}) {
+        const provider = typeof providerOrGetAuth === "object" && providerOrGetAuth !== null ? providerOrGetAuth : {}
+        const base = Object.fromEntries(DEFAULT_MODELS.map((m) => [m.id, toConfigModel(m)]))
+        return { ...base, ...(provider.models ?? {}) }
+      },
+    },
+  }
+}

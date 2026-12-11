@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gemini Web Bridge</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f5f5f7;
+    --text: #1d1d1f;
+    --muted: #6e6e73;
+    --accent: #1a73e8;
+    --err: #ff3b30;
+    --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161618; --text: #f5f5f7; --muted: rgba(235,235,245,0.6); --accent: #4c8df6; }
+  }
+  html, body { margin: 0; height: 100%; }
+  body { display: grid; place-items: center; background: var(--bg); color: var(--text); font: 13px/1.5 var(--font); }
+  .box { display: flex; flex-direction: column; align-items: center; text-align: center; max-width: 280px; padding: 20px; }
+  .icon { width: 42px; height: 42px; border-radius: 10px; margin-bottom: 12px; }
+  .title { font-size: 15px; font-weight: 600; margin-bottom: 8px; }
+  .sub { font-size: 12px; color: var(--muted); }
+  .err { color: var(--err); margin-top: 8px; font-size: 12px; }
+  button { margin-top: 12px; padding: 6px 14px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; cursor: pointer; font: inherit; }
+</style>
+</head>
+<body>
+  <div class="box">
+    <img class="icon" src="icon.png" alt="Gemini Web Bridge">
+    <div class="title">Gemini Web Bridge</div>
+    <div id="status" class="sub">正在连接本地网关…</div>
+    <div id="err" class="err" hidden></div>
+    <button id="retry" hidden>重试连接</button>
+  </div>
+  <script src="boot.js"></script>
+</body>
+</html>

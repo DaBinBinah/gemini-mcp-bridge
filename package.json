@@ -1,0 +1,93 @@
+{
+  "name": "gemini_web-bridge",
+  "version": "0.1.0",
+  "description": "Unofficial Magpie plugin bridging Google Gemini Web (DevMode + Sandboxed MCP / CDP) to OpenAI & Anthropic APIs with a local gateway and console.",
+  "type": "module",
+  "main": "./opencode.mjs",
+  "exports": {
+    "./server": "./opencode.mjs",
+    ".": "./index.mjs"
+  },
+  "files": [
+    "package.json",
+    "README.md",
+    "opencode.mjs",
+    "index.mjs",
+    "server.mjs",
+    "lib",
+    "page",
+    "panel",
+    "ui",
+    "LICENSE"
+  ],
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/gemini-web-bridge.test.mjs"
+  },
+  "engines": {
+    "node": ">=22",
+    "magpie": ">=0.1.1340"
+  },
+  "keywords": [
+    "magpie",
+    "magpie-plugin",
+    "opencode",
+    "opencode-plugin",
+    "gemini",
+    "gemini-web",
+    "gemini-web-bridge",
+    "mcp"
+  ],
+  "license": "MIT",
+  "magpie": {
+    "name": "Gemini Web Bridge",
+    "summary": {
+      "en": "Unofficial Magpie plugin bridging your Google Gemini Web (DevMode) session via a sandboxed MCP server (read_inbox/write_outbox) + Chromium CDP with OpenAI/Anthropic support and a local console on 127.0.0.1:14328. Not affiliated with Google; uses unofficial browser automation, use at your own account risk.",
+      "zh": "非官方 Gemini Web 插件：通过沙箱化 MCP（read_inbox/write_outbox）与 Chromium CDP 将你自己的 Gemini 网页端（DevMode）桥接到 Magpie，支持 OpenAI/Anthropic 接口、工具调用与 127.0.0.1:14328 本地控制台。与 Google 无关，属于非官方网页桥接，账号风险自负。"
+    },
+    "page": {
+      "title": "Gemini Web Bridge",
+      "titles": {
+        "en": "Gemini Web Bridge",
+        "zh": "Gemini Web Bridge"
+      },
+      "file": "page/index.html",
+      "icon": "page/icon.png",
+      "service": {
+        "port": 14328,
+        "option": "port"
+      },
+      "keepAlive": true
+    },
+    "panels": [
+      {
+        "slot": "provider",
+        "title": "Gemini Web Test",
+        "titles": {
+          "en": "Gemini Web Bridge Status",
+          "zh": "Gemini Web Bridge 状态"
+        },
+        "file": "panel/index.html"
+      }
+    ],
+    "actions": [
+      {
+        "id": "open-console",
+        "menu": "provider",
+        "title": "Gemini Web Console",
+        "titles": {
+          "en": "Open Gemini Web Console",
+          "zh": "打开 Gemini Web 控制台"
+        }
+      }
+    ],
+    "permissions": [
+      "providers:list"
+    ],
+    "options": {
+      "port": 14328
+    },
+    "icon": "data:image/png;base64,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"
+  },
+  "author": "DaBinBinah"
+}

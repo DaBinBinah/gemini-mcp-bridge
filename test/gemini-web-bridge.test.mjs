@@ -1,0 +1,272 @@
+import test from "node:test"
+import assert from "node:assert/strict"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+
+import * as pluginEntry from "../index.mjs"
+import * as opencodeEntry from "../opencode.mjs"
+import { PROVIDER_ID } from "../lib/constants.mjs"
+import { StateStore } from "../lib/store.mjs"
+import { SandboxedMcpServer } from "../lib/mcp-server.mjs"
+import { ToolCallStreamSplitter, extractToolCallsFromText } from "../lib/tool-bridge.mjs"
+import {
+  executeProtocolRequest,
+  parseAnthropicRequest,
+  parseChatRequest,
+  parseResponsesRequest,
+} from "../lib/translator.mjs"
+import { startServer } from "../server.mjs"
+
+function makeTempDir() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), "gwb-test-"))
+}
+
+test("1. Export contract: index.mjs and opencode.mjs export ONLY plugin functions", () => {
+  const keys = Object.keys(pluginEntry)
+  assert.deepEqual(keys, ["GeminiWebBridgePlugin"])
+  for (const k of keys) assert.equal(typeof pluginEntry[k], "function")
+
+  const ocKeys = Object.keys(opencodeEntry)
+  assert.deepEqual(ocKeys, ["GeminiWebBridgePlugin"])
+  for (const k of ocKeys) assert.equal(typeof opencodeEntry[k], "function")
+})
+
+test("2. Option keys match Magpie regex and provider IDs are consistent", async () => {
+  const OPTION_KEY_RE = /^[a-z0-9_-]{1,40}$/
+  const plugin = await pluginEntry.GeminiWebBridgePlugin({
+    magpie: { option: () => false },
+  })
+  assert.equal(plugin.auth.provider, PROVIDER_ID)
+  assert.equal(plugin.provider.id, PROVIDER_ID)
+
+  for (const opt of plugin.auth.options) {
+    assert.match(opt.key, OPTION_KEY_RE, `Invalid option key: ${opt.key}`)
+  }
+
+  const cfg = {}
+  await plugin.config(cfg)
+  assert.deepEqual(Object.keys(cfg.provider), [PROVIDER_ID])
+  assert.ok(Object.keys(cfg.provider[PROVIDER_ID].models).length >= 5)
+
+  // Both Magpie signature (provider, { auth }) and OpenCode signature (getAuth) work
+  const m1 = await plugin.provider.models(cfg.provider[PROVIDER_ID], { auth: { type: "api", key: "local" } })
+  const m2 = await plugin.provider.models(() => ({ type: "api", key: "local" }))
+  assert.ok(Object.keys(m1).length >= 5)
+  assert.ok(Object.keys(m2).length >= 5)
+})
+
+test("3. Sandboxed MCP server: auth, pagination, outbox wakeup, path-traversal blocking", async () => {
+  const dir = makeTempDir()
+  const store = new StateStore(dir)
+  const mcp = new SandboxedMcpServer({ store, port: 0 })
+  await mcp.start()
+
+  try {
+    const base = `http://127.0.0.1:${mcp.port}`
+    const key = store.get().mcpKey
+
+    // Health check works without auth
+    const hRes = await fetch(`${base}/health`)
+    assert.equal(hRes.status, 200)
+    const hJson = await hRes.json()
+    assert.equal(hJson.sandboxed, true)
+    assert.deepEqual(hJson.tools, ["read_inbox", "write_outbox"])
+
+    // Wrong token rejected
+    const badRes = await fetch(`${base}/mcp/wrong_key`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    })
+    assert.equal(badRes.status, 401)
+
+    const rpc = async (method, params = {}, id = 1) => {
+      const r = await fetch(`${base}/mcp/${key}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
+      })
+      assert.equal(r.status, 200)
+      return r.json()
+    }
+
+    const init = await rpc("initialize", { protocolVersion: "2025-03-26" }, 1)
+    assert.equal(init.result.serverInfo.name, "gemini-web-bridge-mcp")
+
+    const list = await rpc("tools/list", {}, 2)
+    assert.deepEqual(
+      list.result.tools.map((t) => t.name),
+      ["read_inbox", "write_outbox"],
+    )
+
+    // Path traversal blocked
+    const trav = await rpc("tools/call", { name: "read_inbox", arguments: { file_id: "../../etc/passwd" } }, 3)
+    assert.equal(trav.result.isError, true)
+
+    // Create task, read paginated inbox, write outbox and verify immediate wakeup
+    const task = mcp.createTask("line1\nline2\nline3")
+    const waiter = task.waitForOutbox(5000)
+
+    const read1 = await rpc("tools/call", { name: "read_inbox", arguments: { file_id: task.fileId, start_line: 1, end_line: 2 } }, 4)
+    const read1Text = read1.result.content[0].text
+    assert.match(read1Text, /HAS_MORE: true/)
+    assert.match(read1Text, /NEXT_START_LINE: 3/)
+    assert.match(read1Text, /1: line1/)
+
+    const writeRes = await rpc("tools/call", { name: "write_outbox", arguments: { task_id: task.taskId, content: "Hello from Gemini MCP!" } }, 5)
+    assert.match(writeRes.result.content[0].text, /OK: delivered/)
+
+    const delivered = await waiter
+    assert.equal(delivered, "Hello from Gemini MCP!")
+    // Inbox file cleaned up after completion
+    assert.equal(fs.existsSync(path.join(store.inboxDir, `${task.fileId}.txt`)), false)
+  } finally {
+    await mcp.stop()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("4. ToolCallStreamSplitter handles split opening tags and plain '<' cleanly", () => {
+  const splitter = new ToolCallStreamSplitter()
+  const chunks = [
+    "Math: a < b and then ",
+    "<client",
+    "_tool_ca",
+    'll id="c1" name="get_weather">',
+    '{"city":"Tokyo"}',
+    "</client_tool_call>",
+    " done.",
+  ]
+  const events = []
+  for (const c of chunks) events.push(...splitter.push(c))
+  events.push(...splitter.flush())
+
+  const text = events.filter((e) => e.type === "text").map((e) => e.text).join("")
+  const calls = events.filter((e) => e.type === "tool_call").map((e) => e.toolCall)
+  assert.equal(text, "Math: a < b and then  done.")
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].id, "c1")
+  assert.equal(calls[0].name, "get_weather")
+  assert.deepEqual(JSON.parse(calls[0].arguments), { city: "Tokyo" })
+
+  const extracted = extractToolCallsFromText('Hi <client_tool_call id="c2" name="ping">{"x":1}</client_tool_call>')
+  assert.equal(extracted.text, "Hi")
+  assert.equal(extracted.toolCalls[0].name, "ping")
+})
+
+test("5. Protocol translator: OpenAI Chat, Responses, Anthropic (stream + non-stream + tool calls)", async () => {
+  const mockDriver = {
+    async runPrompt(_prompt, { onDelta }) {
+      const reply = 'Checking weather <client_tool_call id="call_w1" name="get_weather">{"city":"SG"}</client_tool_call>'
+      if (onDelta) {
+        onDelta("Checking weather <client_tool")
+        onDelta('_call id="call_w1" name="get_weather">{"city":"SG"}</client_tool_call>')
+      }
+      return { text: reply, transport: "mock" }
+    },
+  }
+
+  const tools = [{ type: "function", function: { name: "get_weather", parameters: { type: "object", properties: { city: { type: "string" } } } } }]
+
+  // Chat non-stream
+  const chatRes = await executeProtocolRequest(
+    parseChatRequest({ model: "gemini-4-hydrogen", stream: false, messages: [{ role: "user", content: "weather?" }], tools }),
+    mockDriver,
+  )
+  assert.equal(chatRes.status, 200)
+  const chatJson = await chatRes.json()
+  assert.equal(chatJson.choices[0].finish_reason, "tool_calls")
+  assert.equal(chatJson.choices[0].message.tool_calls[0].function.name, "get_weather")
+
+  // Chat stream
+  const chatStreamRes = await executeProtocolRequest(
+    parseChatRequest({ model: "gemini-4-hydrogen", stream: true, messages: [{ role: "user", content: "weather?" }], tools }),
+    mockDriver,
+  )
+  const sseText = await chatStreamRes.text()
+  assert.match(sseText, /"tool_calls"/)
+  assert.match(sseText, /"finish_reason":"tool_calls"/)
+  assert.match(sseText, /data: \[DONE\]/)
+
+  // Anthropic non-stream
+  const anthRes = await executeProtocolRequest(
+    parseAnthropicRequest({ model: "gemini-4-carbon", stream: false, messages: [{ role: "user", content: "weather?" }], tools }),
+    mockDriver,
+  )
+  const anthJson = await anthRes.json()
+  assert.equal(anthJson.stop_reason, "tool_use")
+  assert.equal(anthJson.content.find((c) => c.type === "tool_use").name, "get_weather")
+
+  // Responses non-stream
+  const respRes = await executeProtocolRequest(
+    parseResponsesRequest({ model: "gemini-4-hydrogen", stream: false, input: "weather?", tools }),
+    mockDriver,
+  )
+  const respJson = await respRes.json()
+  assert.equal(respJson.output.find((o) => o.type === "function_call").name, "get_weather")
+})
+
+test("6. Local gateway security (Host, Origin, Content-Type, API key, non-loopback refusal)", async () => {
+  const dir = makeTempDir()
+  const mockDriver = {
+    async getStatus() {
+      return { cdpConnected: true, loggedIn: true, ready: true, browser: "MockChrome" }
+    },
+    async runPrompt() {
+      return { text: "OK", transport: "mock" }
+    },
+  }
+
+  // Non-loopback bind without API key must be refused
+  const storeNoKey = new StateStore(dir)
+  storeNoKey.update({ requireApiKey: false })
+  await assert.rejects(() => startServer({ host: "0.0.0.0", port: 0, mcpPort: 0, dataDir: dir, driver: mockDriver }), /non-loopback/i)
+  storeNoKey.update({ requireApiKey: true })
+
+  const svc = await startServer({ port: 0, mcpPort: 0, dataDir: dir, driver: mockDriver })
+  try {
+    const base = `http://127.0.0.1:${svc.port}`
+    const apiKey = svc.store.get().apiKey
+
+    // /health allows Origin: null (for Magpie sandboxed panel)
+    const hNull = await fetch(`${base}/health`, { headers: { Origin: "null" } })
+    assert.equal(hNull.status, 200)
+    assert.equal(hNull.headers.get("access-control-allow-origin"), "null")
+
+    // / rejects Origin: null and does NOT set X-Frame-Options
+    const rootNull = await fetch(`${base}/`, { headers: { Origin: "null" } })
+    assert.equal(rootNull.status, 403)
+    const rootOk = await fetch(`${base}/`)
+    assert.equal(rootOk.status, 200)
+    assert.equal(rootOk.headers.get("x-frame-options"), null)
+
+    // Evil origin rejected
+    const evil = await fetch(`${base}/health`, { headers: { Origin: "https://evil.example" } })
+    assert.equal(evil.status, 403)
+
+    // POST without application/json rejected with 415
+    const badCt = await fetch(`${base}/v1/chat/completions`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "text/plain" },
+      body: "{}",
+    })
+    assert.equal(badCt.status, 415)
+
+    // /v1/models requires API key
+    const noAuth = await fetch(`${base}/v1/models`)
+    assert.equal(noAuth.status, 401)
+
+    const okChat = await fetch(`${base}/v1/chat/completions`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ model: "gemini-4-hydrogen", messages: [{ role: "user", content: "hi" }] }),
+    })
+    assert.equal(okChat.status, 200)
+    const okJson = await okChat.json()
+    assert.equal(okJson.choices[0].message.content, "OK")
+  } finally {
+    await svc.stop()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
