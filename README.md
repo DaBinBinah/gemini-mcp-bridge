@@ -15,7 +15,7 @@
 ## 安装与使用
 
 ```bash
-magpie plugin add /path/to/gemini_web-bridge
+magpie plugin add github:DaBinBinah/gemini_web-bridge
 magpie plugin login gemini-web-bridge
 ```
 
