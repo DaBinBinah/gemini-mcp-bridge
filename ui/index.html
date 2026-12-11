@@ -627,10 +627,13 @@
     if (!data.ok) return;
     currentState = data;
 
-    const port = data.port || 14328;
+    const port = data.gateway?.port || data.port || 14328;
     document.getElementById("addrText").textContent = `127.0.0.1:${port}`;
     updateEndpointDisplay();
-    document.getElementById("apiKeyText").textContent = data.apiKey || "-";
+    const apiKey = data.gateway?.apiKey || data.apiKey || "";
+    document.getElementById("apiKeyText").textContent = data.gateway?.apiKeyMasked || apiKey || "-";
+    currentState.port = port;
+    currentState.apiKey = apiKey;
 
     // Browser status
     const b = data.browser || {};
@@ -684,9 +687,9 @@
     }
     renderModels();
 
-    const logs = data.logs || [];
+    const logs = data.recentLogs || data.logs || [];
     document.getElementById("logs").textContent = logs.length
-      ? logs.slice(-20).reverse().map((l) => `[${new Date(l.ts).toLocaleTimeString()}] ${l.level.toUpperCase()} ${l.message}`).join("\n")
+      ? logs.slice(0, 20).map((l) => `[${new Date(l.ts).toLocaleTimeString()}] ${String(l.type || l.level || "info").toUpperCase()} ${l.message || ""}`).join("\n")
       : "暂无记录";
   }
 
@@ -817,9 +820,14 @@
         prompt: document.getElementById("testPrompt").value,
       }),
     });
-    const ms = Date.now() - t0;
-    meta.textContent = res.ok ? `耗时 ${ms} ms · ${res.via || "bridge"}` : `失败 (${ms} ms)`;
-    out.textContent = res.ok ? (res.text || "(空响应)") : `错误：${res.error || "unknown"}`;
+    const ms = res.elapsedMs ?? (Date.now() - t0);
+    const replyText = res.text ?? res.data?.choices?.[0]?.message?.content ?? "";
+    const errText =
+      (typeof res.error === "string" ? res.error : res.error?.message) ||
+      res.data?.error?.message ||
+      JSON.stringify(res);
+    meta.textContent = res.ok ? `耗时 ${ms} ms` : `失败 (${ms} ms)`;
+    out.textContent = res.ok ? (replyText || "(空响应)") : `错误：${errText}`;
     await loadStatus();
   };
 
