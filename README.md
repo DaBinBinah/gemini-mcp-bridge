@@ -1,6 +1,6 @@
-<p align="center"><img src="page/icon.png" width="96" alt="Gemini Web Bridge"></p>
+<p align="center"><img src="page/icon.png" width="96" alt="Gemini MCP Bridge"></p>
 
-# Gemini Web Bridge (`gemini-web-bridge`)
+# Gemini MCP Bridge (`gemini-mcp-bridge`)
 
 用你自己的 Google Gemini 网页端（`gemini.google.com/devmode`），通过 **沙箱化 MCP（`read_inbox` / `write_outbox`）+ Chromium CDP** 桥接到 [Magpie](https://github.com/yetone/magpie) 与 OpenAI / Anthropic 客户端，无需逆向 Google 私有接口，自带本地网关与控制台。
 
@@ -15,12 +15,12 @@
 ## 安装与使用
 
 ```bash
-magpie plugin add github:DaBinBinah/gemini-web-bridge
-magpie plugin login gemini-web-bridge
+magpie plugin add github:DaBinBinah/gemini-mcp-bridge
+magpie plugin login gemini-mcp-bridge
 ```
 
-1. **登录插件**：在 Magpie 中登录 `Gemini Web Bridge`，输入 `local`（或远程网关地址）。
-2. **登录 Gemini 网页端**：在 Magpie 侧边栏打开 **Gemini Web Bridge** 控制台，点击 **打开 Gemini DevMode**，在弹出的 Chrome 窗口登录你的 Google 账号。
+1. **登录插件**：在 Magpie 中登录 `Gemini MCP Bridge`，输入 `local`（或远程网关地址）。
+2. **登录 Gemini 网页端**：在 Magpie 侧边栏打开 **Gemini MCP Bridge** 控制台，点击 **打开 Gemini DevMode**，在弹出的 Chrome 窗口登录你的 Google 账号。
 3. **连接 MCP（推荐，支持超长上下文）**：在控制台点击 **启动隧道** → 复制 MCP 端点 → 粘贴到 `gemini.google.com/devmode` 的 MCP 设置中即可。
 4. **给其他客户端用（可选）**：
    - OpenAI 接口：`http://127.0.0.1:14328/v1`

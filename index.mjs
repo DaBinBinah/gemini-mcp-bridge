@@ -19,7 +19,7 @@ import {
 } from "./lib/translator.mjs"
 import { StateStore } from "./lib/store.mjs"
 
-const VIRTUAL_BASE_URL = "https://gemini-web-bridge.local/v1"
+const VIRTUAL_BASE_URL = "https://gemini-mcp-bridge.local/v1"
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 
 let localServerPromise = null
@@ -214,7 +214,7 @@ export const GeminiWebBridgePlugin = async (input = {}, options = {}) => {
         const parsedAuth = parseRemoteAuthKey(stored.key || stored.access || "local")
 
         return {
-          apiKey: parsedAuth.apiKey || "gemini-web-bridge-local",
+          apiKey: parsedAuth.apiKey || "gemini-mcp-bridge-local",
           baseURL: parsedAuth.mode === "remote" ? parsedAuth.baseUrl : VIRTUAL_BASE_URL,
           async fetch(reqInput, init = {}) {
             const url = typeof reqInput === "string" ? reqInput : reqInput?.url || ""
@@ -257,7 +257,7 @@ export const GeminiWebBridgePlugin = async (input = {}, options = {}) => {
             if (!svc?.driver) {
               return buildProtocolErrorResponse(
                 "chat",
-                Object.assign(new Error("Gemini Web Bridge local service is not running"), {
+                Object.assign(new Error("Gemini MCP Bridge local service is not running"), {
                   httpStatus: 503,
                   code: "service_unavailable",
                 }),

@@ -92,7 +92,7 @@ test("3. Sandboxed MCP server: auth, pagination, outbox wakeup, path-traversal b
     }
 
     const init = await rpc("initialize", { protocolVersion: "2025-03-26" }, 1)
-    assert.equal(init.result.serverInfo.name, "gemini-web-bridge-mcp")
+    assert.equal(init.result.serverInfo.name, "gemini-mcp-bridge-mcp")
 
     const list = await rpc("tools/list", {}, 2)
     assert.deepEqual(

@@ -1,6 +1,6 @@
 {
-  "name": "gemini-web-bridge",
-  "version": "0.1.4",
+  "name": "gemini-mcp-bridge",
+  "version": "0.1.0",
   "description": "Unofficial Magpie plugin bridging Google Gemini Web (DevMode + Sandboxed MCP / CDP) to OpenAI & Anthropic APIs with a local gateway and console.",
   "type": "module",
   "main": "./opencode.mjs",
@@ -22,7 +22,7 @@
   ],
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --test test/gemini-web-bridge.test.mjs"
+    "test": "node --test test/gemini-mcp-bridge.test.mjs"
   },
   "engines": {
     "node": ">=22",
@@ -35,21 +35,21 @@
     "opencode-plugin",
     "gemini",
     "gemini-web",
-    "gemini-web-bridge",
+    "gemini-mcp-bridge",
     "mcp"
   ],
   "license": "MIT",
   "magpie": {
-    "name": "Gemini Web Bridge",
+    "name": "Gemini MCP Bridge",
     "summary": {
       "en": "Unofficial Magpie plugin bridging your Google Gemini Web (DevMode) session via a sandboxed MCP server (read_inbox/write_outbox) + Chromium CDP with OpenAI/Anthropic support and a local console on 127.0.0.1:14328. Not affiliated with Google; uses unofficial browser automation, use at your own account risk.",
       "zh": "非官方 Gemini Web 插件：通过沙箱化 MCP（read_inbox/write_outbox）与 Chromium CDP 将你自己的 Gemini 网页端（DevMode）桥接到 Magpie，支持 OpenAI/Anthropic 接口、工具调用与 127.0.0.1:14328 本地控制台。与 Google 无关，属于非官方网页桥接，账号风险自负。"
     },
     "page": {
-      "title": "Gemini Web Bridge",
+      "title": "Gemini MCP Bridge",
       "titles": {
-        "en": "Gemini Web Bridge",
-        "zh": "Gemini Web Bridge"
+        "en": "Gemini MCP Bridge",
+        "zh": "Gemini MCP Bridge"
       },
       "file": "page/index.html",
       "icon": "page/icon.png",
@@ -64,8 +64,8 @@
         "slot": "provider",
         "title": "Gemini Web Test",
         "titles": {
-          "en": "Gemini Web Bridge Status",
-          "zh": "Gemini Web Bridge 状态"
+          "en": "Gemini MCP Bridge Status",
+          "zh": "Gemini MCP Bridge 状态"
         },
         "file": "panel/index.html"
       }
@@ -91,5 +91,16 @@
     },
     "icon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAYAAADDPmHLAAAIaklEQVR4nO2dy3bVNhSGf3mdSZ6lLwCEdNZZSyGEkEC7OkjCsG/UcnsG7rR9q2SoDs6xLcmydbFkb21rT8Bs5/hb+5NteR9HiB/+vAUkuhDQQ0hjW92Qlv2VnPXzfPKxPK585R3wNlW+g8eVL5y3oQznzePKV95R3oYynBePK195J3l3C8NJzsV08rjyPa8Y5DPx7iLgQg4u58BtVH53FIVH5OLdqRuecD4Hl4SK6cNLSb6Np61n2JXBg3eXAG5q5M6Ci8rzk2+rr0jFu0sEJx35KLjgPG/56rY85MVc3kZLxsFV+TH5NLxykA/ktfcBqvySePvbbgTvLhJuOPJc8GUUs98ui7e7JYTyNFW+JV8u77DP4uBp1I0qHxx4+9uyB0+zMFy/XUYx/XhceWq8Ck9TJ3wsee1XagtPU+WDK68c5C089j5Ale/mceVp8GrDwfZ5wz5ALaabx5WnxjvBo78PMDy4dOTnw7ny1IrpylPjlSNfwR+iqcUM4HHlqfFO8Rzy3WOg5cPrV7oheWq8Os/ohLDZejH/++uoKN7ZPEbe/k5ge2jm8r14XHlqvOM80pb37QOkgXPlFy5me/b/+/dREbyzeEbyPn2ANHCu/ArFNIM6b2r5+znAEnCu/ArFbM/+NtSrAEXeHPIBex9gc69um0Gdd4Z8/WlA+vYBqvzumGvzpjrz22NO9QHYyjcv9238Y94GiPAG8wTwTvcBGMr3DWq8OeQD430AtvLHzv42vr8+IsU7yCeUD4z1AZjKDw4CvDnlA7Y+AGP5Zn4yqPFmkL+fA6SAc+WJFNOc5I3FN/M24MvjyhOTD6nOAZjLnxNc5QPtHGAD8n3P/ja+vjny53HlicoH5qwR5MoTkh8b3OUP5wC+cK48A/ldMJYPxKwR5MoTlB96+W/ji3kbMD+/cPmArQ/ATP6sPsAYj8JUsnzA7AMwlP/9ddzZ38bnt5aXRZjI1+cADOWnDI7y+z5AlT8ZXOUDQMNZ/tzLfxuf3h6xlA9MrRGEsuXnCG7y9TmAuXPh8lOd/W18emd5WaRw+cAW1grOEFzkA6F9gCqflXwgpA9QkPxviS//bXx8d8RKvpC+fYCC5C8VHOQDPn2AwuTnOvvb+PDe8rJIofIBVx+gMPkwcktEyfIBQNx7dWvuLGfBufKFnvm2+OW3O227EPlCzXcDQNlZliJ/Delj8UgdDHTld6k2L+69ujXhxteUISI/dZMnZTx6eUdZPgB9iXlxX7kFHOC03anIpyx9LH41B8P68iHUXaQ6AHo4qezshpsD7yG/RPFmPH55R0V+/8eBZz8AdDjpDTcHfkJ+7CtcJcSTF/u5wkry939VfIv7N7fmD/utDubKR8BxFm/G6Yu7NeQD0pgDPLi5NXfuHgNHD+7KB8C5fllzC/H0sn+CyCxfnwPAGADdHGAB+VX8MM4u73LL1/5ZQBkAilw5+GGkkV+l+8ezC0uTab78LtXNAR6oc4DDxT+1fHNBphr+8eziLqV8AMYc4Pimfww8/HB4H8ACV6Wnj/PnliZT+HcReh/g+ObWlBvWB/AYmfXSHx/nz40JohKRX0TpfYDja8t3AUgnX81v6TFvbpxfOCaEcfL3f1X7AMfXkX2A2uFLHu3EL/E9f7oP8PA6og+wkS92lgp1xp9Z/rAPoA4Arz5AQvkm3Lc32xkMZxcj3xrmla/9s4AyALz6ABnlq9tfGQ+Eswvju4BDLCS/S3VzgIfXnn2AheRreQl8eVv+YFiow+ebF2p9xcm1Rx9gJfnq9ucCB8LTS48mjiufVn4/B2jre3Lt6AMQkG/mPxEeDAt/sROTF2p9xcnVRB+AoHw1//EdnYGgigfIygekMQc4uRrpAxCXb+Y/rDAYTi8jJ3SufD75AIw+wI9Xlj5AYfJV3g/v8w+EFV/mmCu/nwMcgvVawdmiXPmDPLu1gn/+/Q45o9DL/igPy7WCcwcX+QDTtYLNX9lKFaeXEe1bV35F+QDztYJTBzf5wzmAL5wrz1C+GRzkA4zXCn6U+DZQQIcvqn7s1wpOHZzkA5zXCpb7X85MEU8vPd/UceWJydfnAMzkp74ScJTf9wGq/MngKh/gtlawhefxzNsAsZc5ksoHOK0V7CpmbDCWr88BzJ0ZyX/8Iu4qcGa+rWt+fuHyAQ5rBUcUMzTW5s0lHyh9reAqf5Z8oOS1ggOL+STwNrDie/vDfCb5Qpa6VvCcYnoGGd6M8oES1wqeUczTS7+rQMbFGcLymeUDpa0VnKCYobE2b075wFQfgKH8qNsAId7U8gXG+gCM5Zvv75ux0K9ok5AP2PoAjOX7BjXeXPIBsw+wAfkCeodPjQwLMpGWD/UxUIETg50ZyZ+aDFLnTVDffhepzgE2cuY7nwQI8+aqb7NF+QLDZ/0Mq3El5Q3KB/AOvwvwgXPlicufCuq8qetr7wMYv0JsyS8Cl7uY54erQHv2U+edWV9h+7xhH2AjZ37lPfz50x+DNYLUnaW2XeWXyivG8o0XnCu/rWKy4u0eA0cOLhz5Wkz6vGIq39Qzf9u89ncClR0B++yxFrMIXuHi9e0D6JeRbRazNF6nfGC8D2A7uNhwMUvj9ZK/nwOYH1bv+Zvi1ecAbvjhyMoIV1oxifCKEF6/PoAOp+3CvJil8QbJB4CduhEAJw5wcrC/z8E94ap8bx7ve77JO90HcMMJa77sYpbGGy0fmOoD+MP5X3YC4bx5wnirfCW3SwQnDgcY/08nI+C8eOJ43Ty0ecOvvCO8u8Rwot8qppjh+fV4hSMfzLvTdk4/G5Vz4Kr87pj2dnwC3l0CuKliCiOvXxmq/DHefpfMvLuFiymqfFq88WsF12Ky4E2/RlBCuKB85Y3iTbtGUGI473zljeb9H+NsmXzpIhxUAAAAAElFTkSuQmCC"
   },
-  "author": "DaBinBinah"
+  "author": "DaBinBinah",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DaBinBinah/gemini-mcp-bridge.git"
+  },
+  "homepage": "https://github.com/DaBinBinah/gemini-mcp-bridge#readme",
+  "bugs": {
+    "url": "https://github.com/DaBinBinah/gemini-mcp-bridge/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
 }
