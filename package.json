@@ -1,6 +1,6 @@
 {
   "name": "gemini-mcp-bridge",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Unofficial Magpie plugin bridging Google Gemini Web (DevMode + Sandboxed MCP / CDP) to OpenAI & Anthropic APIs with a local gateway and console.",
   "type": "module",
   "main": "./opencode.mjs",
@@ -42,8 +42,8 @@
   "magpie": {
     "name": "Gemini MCP Bridge",
     "summary": {
-      "en": "Unofficial Magpie plugin bridging your Google Gemini Web (DevMode) session via a sandboxed MCP server (read_inbox/write_outbox) + Chromium CDP with OpenAI/Anthropic support and a local console on 127.0.0.1:14328. Not affiliated with Google; uses unofficial browser automation, use at your own account risk.",
-      "zh": "非官方 Gemini Web 插件：通过沙箱化 MCP（read_inbox/write_outbox）与 Chromium CDP 将你自己的 Gemini 网页端（DevMode）桥接到 Magpie，支持 OpenAI/Anthropic 接口、工具调用与 127.0.0.1:14328 本地控制台。与 Google 无关，属于非官方网页桥接，账号风险自负。"
+      "en": "Unofficial Google Gemini Web bridge (account risk is your own). Differs from @magpie-community/opencode-gemini-web-auth (gemini-web): signs in via your real Chrome tab over Chromium CDP instead of replaying cookies against StreamGenerate (chats stay in your Gemini Web history and use Gemini Web quota, separate from Antigravity), adds an optional sandboxed MCP tunnel (read_inbox/write_outbox) for long prompts, and runs a local OpenAI/Anthropic gateway + Magpie console on 127.0.0.1:14328 (Host/Origin checks, gwb_ API key on /v1, per-start UI token; never reads magpie's logins). In MCP mode (off by default), the full prompt is written to the sandbox inbox and fetched by Google's servers via a public HTTPS URL (trycloudflare.com Quick Tunnel or your custom URL) protected only by the path key.",
+      "zh": "非官方 Google Gemini 网页端桥接插件（Google 账号风险自负）。与已收录的 @magpie-community/opencode-gemini-web-auth（gemini-web）的区别：不提取 Cookie 调私有 StreamGenerate 接口，而是通过 Chromium CDP 驱动本机真实 Chrome 的 Gemini 标签页（对话会留在账号 Gemini 网页历史中，消耗网页端额度、不占 Antigravity 额度），可选沙箱化 MCP（仅 read_inbox/write_outbox）传输超长提示词，并自带 127.0.0.1:14328 本地 OpenAI/Anthropic 网关与 Magpie 控制台（校验 Host/Origin，/v1 需 gwb_ 密钥，界面接口认每次启动 token，不读取 magpie 登录库）。开启 MCP 模式（默认关闭）后，完整提示词会写入沙箱收件箱，由 Google 服务器通过公网 HTTPS 地址（trycloudflare.com Quick Tunnel 或自定义域名，仅由路径中的密钥保护）拉取。"
     },
     "page": {
       "title": "Gemini MCP Bridge",

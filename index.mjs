@@ -18,6 +18,7 @@ import {
   parseResponsesRequest,
 } from "./lib/translator.mjs"
 import { StateStore } from "./lib/store.mjs"
+import { GeminiBrowserDriver } from "./lib/browser-driver.mjs"
 
 const VIRTUAL_BASE_URL = "https://gemini-mcp-bridge.local/v1"
 const HERE = path.dirname(fileURLToPath(import.meta.url))
@@ -95,13 +96,16 @@ async function stopLocalService() {
   } catch {}
 }
 
+function isLocalProxyEnabled(magpie, pluginOptions) {
+  if (pluginOptions?.localProxy === false || pluginOptions?.local_proxy === false) return false
+  if (pluginOptions?.localProxy === true || pluginOptions?.local_proxy === true) return true
+  return getBoolOption(magpie, "local_proxy", true)
+}
+
 function watchLocalService(magpie, pluginOptions) {
   let seenOn = false
   const tick = async () => {
-    const wanted =
-      pluginOptions?.localProxy === true ||
-      pluginOptions?.local_proxy === true ||
-      getBoolOption(magpie, "local_proxy", true)
+    const wanted = isLocalProxyEnabled(magpie, pluginOptions)
     const port = getNumberOption(magpie, "port", pluginOptions?.port || DEFAULT_LOCAL_PORT)
     const autoTunnel = getBoolOption(magpie, "auto_tunnel", false)
     if (wanted) {
@@ -233,35 +237,54 @@ export const GeminiWebBridgePlugin = async (input = {}, options = {}) => {
             }
 
             // Read options dynamically on every request (never cached at plugin init)
+            const localProxyEnabled = isLocalProxyEnabled(magpie, options)
             const port = getNumberOption(magpie, "port", options?.port || DEFAULT_LOCAL_PORT)
             const bridgeMode = String(getOption(magpie, "bridge_mode", "auto") || "auto")
             const toolBridge = getBoolOption(magpie, "tool_bridge", true)
             const autoTunnel = getBoolOption(magpie, "auto_tunnel", false)
 
-            const svc = await ensureLocalService(port, { autoStartTunnel: autoTunnel })
-            if (svc?.reused) {
-              const pathname = (() => {
-                try {
-                  return new URL(url, `http://${DEFAULT_LOCAL_HOST}:${port}`).pathname
-                } catch {
-                  return "/v1/chat/completions"
-                }
-              })()
-              const target = `http://${DEFAULT_LOCAL_HOST}:${port}${pathname}`
-              const localApiKey = new StateStore().get().apiKey
-              const headers = new Headers(init?.headers || {})
-              if (localApiKey) headers.set("authorization", `Bearer ${localApiKey}`)
-              if (!headers.has("content-type")) headers.set("content-type", "application/json")
-              return globalThis.fetch(target, { ...init, headers, signal })
-            }
-            if (!svc?.driver) {
-              return buildProtocolErrorResponse(
-                "chat",
-                Object.assign(new Error("Gemini MCP Bridge local service is not running"), {
-                  httpStatus: 503,
-                  code: "service_unavailable",
-                }),
-              )
+            const reqMethod = String(init?.method || "GET").toUpperCase()
+            const reqPathname = (() => {
+              try {
+                return new URL(url, `http://${DEFAULT_LOCAL_HOST}:${port}`).pathname
+              } catch {
+                return "/v1/chat/completions"
+              }
+            })()
+
+            let activeDriver = null
+            let activeStore = null
+            if (localProxyEnabled) {
+              const svc = await ensureLocalService(port, { autoStartTunnel: autoTunnel })
+              if (svc?.reused) {
+                const target = `http://${DEFAULT_LOCAL_HOST}:${port}${reqPathname}`
+                const localApiKey = new StateStore().get().apiKey
+                const headers = new Headers(init?.headers || {})
+                if (localApiKey) headers.set("authorization", `Bearer ${localApiKey}`)
+                if (!headers.has("content-type")) headers.set("content-type", "application/json")
+                return globalThis.fetch(target, { ...init, headers, signal })
+              }
+              if (!svc?.driver) {
+                return buildProtocolErrorResponse(
+                  "chat",
+                  Object.assign(new Error("Gemini MCP Bridge local service is not running"), {
+                    httpStatus: 503,
+                    code: "service_unavailable",
+                  }),
+                )
+              }
+              activeDriver = svc.driver
+              activeStore = svc.store
+            } else {
+              // local_proxy is off: never start the HTTP gateway (14328) or MCP server (14329)
+              if (reqMethod === "GET" && reqPathname.endsWith("/models")) {
+                return new Response(JSON.stringify(buildModelsListResponse()), {
+                  status: 200,
+                  headers: { "Content-Type": "application/json" },
+                })
+              }
+              activeStore = new StateStore()
+              activeDriver = new GeminiBrowserDriver({ store: activeStore })
             }
 
             const pathname = (() => {
@@ -303,10 +326,10 @@ export const GeminiWebBridgePlugin = async (input = {}, options = {}) => {
                 ? parseResponsesRequest(body)
                 : parseChatRequest(body)
 
-            return executeProtocolRequest(parsed, svc.driver, {
-              mode: bridgeMode,
+            return executeProtocolRequest(parsed, activeDriver, {
+              mode: localProxyEnabled ? bridgeMode : "dom",
               toolBridge,
-              timeoutMs: svc.store?.get?.().timeoutMs,
+              timeoutMs: activeStore?.get?.().timeoutMs,
               signal,
               onComplete({ model, usage }) {
                 if (usage && typeof magpie?.usage === "function") {

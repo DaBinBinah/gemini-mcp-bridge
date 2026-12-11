@@ -10,6 +10,14 @@ Gemini 网页版和 Google Antigravity 的额度是分开算的。这个 MCP 插
 
 > 非官方插件，与 Google 无关，属于浏览器网页桥接方案，账号风险自负。
 
+## 与 `@magpie-community/opencode-gemini-web-auth`（`gemini-web`）的区别
+
+- **登录方式**：复用本机真实 Chrome 标签页（Chromium CDP，默认端口 `29229`），不提取或重放 Google 网页 Cookie（`__Secure-1PSID` 等），也不读取 Magpie 的登录库。
+- **调用端点与对话历史**：直接在真实浏览器页面（`gemini.google.com/app` / `/devmode`）中后台无感输入与捕获回复，而非调用私有 `StreamGenerate` HTTP 接口；对话会保存在你的 Gemini 网页历史中，使用网页端额度。
+- **额外能力**：内置本地网关与原生 Magpie 控制台（`127.0.0.1:14328`，供 Cherry Studio / Claude Code / Cursor 等外部客户端复用 OpenAI & Anthropic 接口）、流式工具调用桥接，以及可选的沙箱化 MCP 隧道模式。
+
+> **MCP 模式数据流向说明**：MCP 隧道默认关闭。当你主动开启 MCP 模式时，完整提示词会写入本地沙箱收件箱，由 Google 服务器通过公网 HTTPS 地址（`trycloudflare.com` Quick Tunnel 或你配置的自定义域名，仅由 URL 路径中的随机密钥保护）拉取。
+
 ## 工作原理
 
 1. **沙箱化 MCP 服务（`127.0.0.1:14329`）**：仅暴露两个受限工具 `read_inbox` 与 `write_outbox`（无 Shell、无全盘读写），支持通过 Cloudflare Quick Tunnel 或自定义域名映射为 HTTPS MCP 端点。

@@ -240,7 +240,10 @@ export async function startServer({
           port: actualPort,
           mcpPort: mcpServer.port,
           mcpListening: mcpServer.listening,
-          tunnel: tunnel.getStatus(),
+          tunnel: {
+            running: Boolean(tunnel.getStatus()?.running),
+            mode: tunnel.getStatus()?.mode || "none",
+          },
         },
         cors,
       )

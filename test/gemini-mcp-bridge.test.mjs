@@ -253,6 +253,15 @@ test("6. Local gateway security (Host, Origin, Content-Type, API key, non-loopba
     })
     assert.equal(badCt.status, 415)
 
+    // /health must NEVER leak mcpUrl or mcpKey even when customMcpBaseUrl is set
+    svc.store.update({ customMcpBaseUrl: "https://mcp.example.test" })
+    const hCustom = await fetch(`${base}/health`, { headers: { Origin: "null" } })
+    assert.equal(hCustom.status, 200)
+    const hBodyText = await hCustom.text()
+    assert.equal(hBodyText.includes(svc.store.get().mcpKey), false)
+    assert.equal(hBodyText.includes("mcpUrl"), false)
+    assert.equal(hBodyText.includes("mcp.example.test"), false)
+
     // /v1/models requires API key
     const noAuth = await fetch(`${base}/v1/models`)
     assert.equal(noAuth.status, 401)
@@ -269,4 +278,34 @@ test("6. Local gateway security (Host, Origin, Content-Type, API key, non-loopba
     await svc.stop()
     fs.rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test("7. local_proxy: false keeps local gateway and MCP ports closed", async () => {
+  const indexMod = await import("../index.mjs")
+  const unusedPort = 19847
+  const plugin = await indexMod.GeminiWebBridgePlugin(
+    {
+      magpie: {
+        option(_provider, key) {
+          if (key === "local_proxy") return false
+          if (key === "port") return unusedPort
+          return undefined
+        },
+      },
+    },
+    { local_proxy: false, port: unusedPort },
+  )
+  const loaded = await plugin.auth.loader(async () => ({ key: "local" }))
+  const res = await loaded.fetch("https://gemini-mcp-bridge.local/v1/models", { method: "GET" })
+  assert.equal(res.status, 200)
+  const body = await res.json()
+  assert.ok(Array.isArray(body.data) && body.data.length > 0)
+
+  // Gateway port must NOT be listening
+  let reachable = false
+  try {
+    await fetch(`http://127.0.0.1:${unusedPort}/health`, { signal: AbortSignal.timeout(400) })
+    reachable = true
+  } catch {}
+  assert.equal(reachable, false)
 })
