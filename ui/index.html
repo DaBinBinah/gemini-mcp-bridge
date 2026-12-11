@@ -689,7 +689,7 @@
 
     const logs = data.recentLogs || data.logs || [];
     document.getElementById("logs").textContent = logs.length
-      ? logs.slice(0, 20).map((l) => `[${new Date(l.ts).toLocaleTimeString()}] ${String(l.type || l.level || "info").toUpperCase()} ${l.message || ""}`).join("\n")
+      ? logs.slice(0, 20).map((l) => `[${new Date(l.ts || l.at || Date.now()).toLocaleTimeString()}] ${String(l.type || l.level || "info").toUpperCase()} ${l.message || ""}`).join("\n")
       : "暂无记录";
   }
 
