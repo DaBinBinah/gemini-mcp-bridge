@@ -309,3 +309,90 @@ test("7. local_proxy: false keeps local gateway and MCP ports closed", async () 
   } catch {}
   assert.equal(reachable, false)
 })
+
+test("8. local_proxy: false serializes concurrent requests via shared module-level driver", async () => {
+  const http = await import("node:http")
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gwb-test-"))
+  const prevDir = process.env.GEMINI_WEB_BRIDGE_DIR
+  process.env.GEMINI_WEB_BRIDGE_DIR = dir
+
+  let inflight = 0
+  let maxInflight = 0
+  const events = []
+  let reqSeq = 0
+
+  // Fake CDP server that delays /json/list and tracks overlapping calls
+  const fakeCdp = http.createServer((req, res) => {
+    if (req.url === "/json/list") {
+      const id = ++reqSeq
+      inflight += 1
+      if (inflight > maxInflight) maxInflight = inflight
+      events.push({ id, type: "start", ts: Date.now() })
+      setTimeout(() => {
+        events.push({ id, type: "end", ts: Date.now() })
+        inflight -= 1
+        // Return a Gemini target with an unreachable WS URL so runPrompt fails fast after /json/list
+        res.writeHead(200, { "Content-Type": "application/json" })
+        res.end(JSON.stringify([{ type: "page", url: "https://gemini.google.com/app", webSocketDebuggerUrl: "ws://127.0.0.1:1/devtools/page/fake" }]))
+      }, 120)
+      return
+    }
+    res.writeHead(200, { "Content-Type": "application/json" })
+    res.end(JSON.stringify({ Browser: "FakeChrome/1.0" }))
+  })
+
+  await new Promise((resolve) => fakeCdp.listen(0, "127.0.0.1", resolve))
+  const cdpPort = fakeCdp.address().port
+
+  try {
+    const store = new StateStore(dir)
+    store.update({ cdpUrl: `http://127.0.0.1:${cdpPort}` })
+
+    const indexMod = await import("../index.mjs")
+    const unusedPort = 19848
+    const plugin = await indexMod.GeminiWebBridgePlugin(
+      {
+        magpie: {
+          option(_provider, key) {
+            if (key === "local_proxy") return false
+            if (key === "port") return unusedPort
+            return undefined
+          },
+        },
+      },
+      { local_proxy: false, port: unusedPort },
+    )
+    const loaded = await plugin.auth.loader(async () => ({ key: "local" }))
+
+    const payload = JSON.stringify({
+      model: "gemini-4-hydrogen",
+      messages: [{ role: "user", content: "hello" }],
+    })
+    const [r1, r2] = await Promise.all([
+      loaded.fetch("https://gemini-mcp-bridge.local/v1/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: payload,
+      }),
+      loaded.fetch("https://gemini-mcp-bridge.local/v1/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: payload,
+      }),
+    ])
+    assert.ok(r1.status >= 400)
+    assert.ok(r2.status >= 400)
+
+    // Both requests must have hit /json/list strictly sequentially (maxInflight === 1)
+    assert.equal(reqSeq, 2)
+    assert.equal(maxInflight, 1)
+    const firstEnd = events.find((e) => e.id === 1 && e.type === "end")
+    const secondStart = events.find((e) => e.id === 2 && e.type === "start")
+    assert.ok(firstEnd && secondStart && secondStart.ts >= firstEnd.ts)
+  } finally {
+    await new Promise((resolve) => fakeCdp.close(resolve))
+    if (prevDir === undefined) delete process.env.GEMINI_WEB_BRIDGE_DIR
+    else process.env.GEMINI_WEB_BRIDGE_DIR = prevDir
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})

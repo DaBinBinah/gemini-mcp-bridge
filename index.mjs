@@ -17,7 +17,7 @@ import {
   parseChatRequest,
   parseResponsesRequest,
 } from "./lib/translator.mjs"
-import { StateStore } from "./lib/store.mjs"
+import { defaultDataDir, StateStore } from "./lib/store.mjs"
 import { GeminiBrowserDriver } from "./lib/browser-driver.mjs"
 
 const VIRTUAL_BASE_URL = "https://gemini-mcp-bridge.local/v1"
@@ -26,6 +26,17 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 let localServerPromise = null
 let localServiceRef = null
 let gatewayWatch = null
+let directStoreRef = null
+let directDriverRef = null
+
+function getDirectDriver() {
+  const dir = defaultDataDir()
+  if (!directStoreRef || !directDriverRef || directStoreRef.dataDir !== dir) {
+    directStoreRef = new StateStore(dir)
+    directDriverRef = new GeminiBrowserDriver({ store: directStoreRef })
+  }
+  return { store: directStoreRef, driver: directDriverRef }
+}
 
 function getOption(magpie, key, fallback) {
   try {
@@ -283,8 +294,9 @@ export const GeminiWebBridgePlugin = async (input = {}, options = {}) => {
                   headers: { "Content-Type": "application/json" },
                 })
               }
-              activeStore = new StateStore()
-              activeDriver = new GeminiBrowserDriver({ store: activeStore })
+              const direct = getDirectDriver()
+              activeStore = direct.store
+              activeDriver = direct.driver
             }
 
             const pathname = (() => {
