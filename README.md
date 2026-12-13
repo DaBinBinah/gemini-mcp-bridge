@@ -6,8 +6,6 @@
 
 **原理很简单：** 两边的额度分开算。切换后，Magpie 把请求发给你在 Chrome 里登录的 Gemini 网页，用的是 Gemini App 的额度，不会给 Antigravity 充值。
 
-按项目作者的粗略估算，Gemini App 一周可用的额度约为 Antigravity 周额度的 **2 倍**。这不是官方固定比例，实际可用量取决于套餐、模型和任务大小。
-
 在 Magpie「发现」里搜索 **`gemini-mcp-bridge`**，安装后按下面的步骤登录。已装好？[直接切换 Antigravity 模型](#在-antigravity-中使用-gemini-网页版)。
 
 > 非官方插件。对话和相关代码会发给 Google，可能保存在 Gemini 历史记录中。请勿发送密钥等敏感信息。网页自动化可能带来账号风险。
