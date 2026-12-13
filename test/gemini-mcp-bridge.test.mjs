@@ -11,12 +11,190 @@ import { StateStore } from "../lib/store.mjs"
 import { SandboxedMcpServer } from "../lib/mcp-server.mjs"
 import { ToolCallStreamSplitter, extractToolCallsFromText } from "../lib/tool-bridge.mjs"
 import {
+  buildPromptText,
   executeProtocolRequest,
   parseAnthropicRequest,
   parseChatRequest,
   parseResponsesRequest,
 } from "../lib/translator.mjs"
 import { startServer } from "../server.mjs"
+import { buildPollScript } from "../lib/browser-driver.mjs"
+import { verifiedResults } from "../lib/dot-session.mjs"
+import { readProjectFile, reviewEdit } from "../lib/dot-files.mjs"
+
+test("Only explicit project files can be proposed and previewed; decline, stale and ambiguous edits fail closed", async () => {
+  const dir = makeTempDir()
+  const root = path.join(dir, "root")
+  try {
+    fs.mkdirSync(root)
+    const target = path.join(root, "sample")
+    fs.writeFileSync(target, "x + x")
+    fs.writeFileSync(path.join(dir, "other"), "unselected")
+    fs.symlinkSync(dir, path.join(root, "outside"), "dir")
+    fs.symlinkSync(target, path.join(root, "link"))
+    for (const name of ["../other", "outside/other", "link", target, "C:\\sample", "dir/../sample", ".env"]) {
+      assert.throws(() => readProjectFile(root, name))
+    }
+    const file = readProjectFile(root, "sample")
+    const proposal = JSON.stringify({ before: "+", after: "*" })
+    assert.equal(await reviewEdit(root, file, proposal, () => false), false)
+    assert.equal(fs.readFileSync(target, "utf8"), file.text)
+    await assert.rejects(reviewEdit(root, file, '{"before":"x","after":"y"}', () => true), /unique/)
+    assert.equal(await reviewEdit(root, file, proposal, (...args) => {
+      assert.deepEqual(args, ["sample", file.text, "x * x"])
+      return true
+    }), true)
+    assert.equal(fs.readFileSync(target, "utf8"), "x * x")
+    await assert.rejects(reviewEdit(root, file, proposal, () => true), /changed/)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+function reply(text) {
+  return {
+    async runPrompt(_prompt, { onDelta }) {
+      for (let i = 0; i < text.length; i += 7) onDelta?.(text.slice(i, i + 7))
+      return { text }
+    },
+  }
+}
+
+async function events(response) {
+  return (await response.text()).split("\n").filter((s) => s.startsWith("data: {")).map((s) => JSON.parse(s.slice(6)))
+}
+
+const spawnTool = { type: "function", name: "spawn_agent", parameters: { type: "object" } }
+const group = { type: "namespace", name: "collaboration", tools: [spawnTool, { ...spawnTool, name: "wait_agent" }] }
+const pair = ["alpha", "beta"].map((task_name) =>
+  `<client_tool_call id="${task_name}" name="collaboration__spawn_agent">${JSON.stringify({ task_name })}</client_tool_call>`,
+).join("\n")
+
+test("Magpie Chat conversion: fresh coordinator turns only spawn, wait or summarize at the right stage", async () => {
+  const name = "task_1_1234abcd"
+  const data = { tasks: [{ task_name: name, task: "inspect" }], files: [{ name: "demo", text: 'x = "hello"' }] }
+  const messages = [
+    { role: "system", content: `[Gemini Dot Coordinator v1]\nTasks: ${name}\nDispatch.` },
+    { role: "user", content: `<context/>\nDOT_REQUEST: ${JSON.stringify(data)}` },
+  ]
+  const run = async (text, wantTool) => {
+    const parsed = parseChatRequest({ model: "gemini-web-auto", messages, tools: [
+      { name: "collaboration__spawn_agent" }, { name: "collaboration__wait_agent" }, { name: "exec_command" },
+    ] })
+    const response = await executeProtocolRequest(parsed, {
+      async runPrompt(prompt, opts) {
+        assert.equal(opts.freshChat, true)
+        assert.equal(opts.mode, "dom")
+        assert.doesNotMatch(prompt, /exec_command/)
+        assert.ok(!prompt.includes("hello"))
+        assert.equal(prompt.includes("<client_tools>"), Boolean(wantTool))
+        if (wantTool) assert.ok(prompt.includes(`"name":"collaboration__${wantTool}"`))
+        return { text }
+      },
+    })
+    const body = await response.json()
+    assert.equal(response.status, 200, body.error?.message)
+    return body.choices[0].message
+  }
+  const first = await run(`<client_tool_call id="spawn" name="collaboration__spawn_agent">{"task_name":"${name}","message":"inspect","agent_type":"other"}</client_tool_call>`, "spawn_agent")
+  const args = JSON.parse(first.tool_calls[0].function.arguments)
+  assert.equal(args.agent_type, "dot-review")
+  assert.ok(args.message.includes(JSON.stringify(data.files)))
+  messages.push({ role: "tool", tool_call_id: "spawn", content: JSON.stringify({ task_name: `/root/${name}` }) })
+  await run('<client_tool_call id="wait" name="collaboration__wait_agent">{"timeout_ms":120000}</client_tool_call>', "wait_agent")
+  messages.push({ role: "user", content: `Message Type: FINAL_ANSWER\nTask name: /root\nSender: /root/${name}\nPayload:\nok` })
+  assert.equal((await run("finished", null)).content, "finished")
+})
+
+test("Responses restores parallel namespaced calls and associates array outputs and agent replies", async () => {
+  const parsed = parseResponsesRequest({ input: "delegate", tools: [group] })
+  const { output } = await (await executeProtocolRequest(parsed, reply(pair))).json()
+  assert.deepEqual(output.map((o) => [o.namespace, o.name, o.call_id, JSON.parse(o.arguments).task_name]),
+    ["alpha", "beta"].map((name) => ["collaboration", "spawn_agent", name, name]))
+  const input = [...output,
+    { type: "function_call_output", call_id: "beta", output: [{ type: "input_text", text: "scheduled" }] },
+    { type: "agent_message", author: "/root/beta", content: [{ type: "input_text", text: "result" }] },
+  ]
+  const prompt = buildPromptText(parseResponsesRequest({ input }))
+  assert.match(prompt, /id="alpha" name="collaboration__spawn_agent"/)
+  assert.match(prompt, /id="beta">scheduled<\/client_tool_result>/)
+  assert.match(prompt, /\[Tool Result\]\n\[Agent \/root\/beta\]\nresult/)
+  const sse = await events(await executeProtocolRequest({ ...parsed, stream: true }, reply(pair)))
+  const done = sse.filter((e) => e.type === "response.output_item.done")
+  assert.deepEqual(done.map((e) => e.output_index), [0, 1])
+  assert.deepEqual(done.map((e) => e.item.call_id), ["alpha", "beta"])
+  assert.deepEqual(sse.at(-1).response.output, done.map((e) => e.item))
+  assert.deepEqual(sse.filter((e) => e.type === "response.function_call_arguments.done").map((e) => e.arguments),
+    output.map((o) => o.arguments))
+})
+
+test("Chat and Anthropic preserve two IDs in JSON, SSE and follow-up results; disabled bridge returns text", async () => {
+  const tools = [{ ...spawnTool, name: "collaboration__spawn_agent" }]
+  const ids = ["alpha", "beta"]
+  for (const parse of [parseChatRequest, parseAnthropicRequest]) {
+    const chat = parse === parseChatRequest
+    const parsed = parse({ tools })
+    const data = await (await executeProtocolRequest(parsed, reply(pair))).json()
+    const message = chat ? data.choices[0].message : data
+    const calls = chat ? message.tool_calls : message.content
+    assert.deepEqual(calls.map((c) => c.id), ids)
+    const messages = [message, ...ids.map((id) => chat
+      ? { role: "tool", tool_call_id: id, content: `OK_${id}` }
+      : { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: `OK_${id}` }] })]
+    assert.ok(buildPromptText(parse({ messages })).includes('id="beta">OK_beta</client_tool_result>'))
+    const sse = await events(await executeProtocolRequest({ ...parsed, stream: true }, reply(pair)))
+    assert.deepEqual(sse.flatMap((e) => chat ? e.choices[0].delta.tool_calls || [] :
+      e.content_block?.type === "tool_use" ? [e.content_block] : []).map((c) => c.id), ids)
+    const disabled = await (await executeProtocolRequest(parsed, reply(pair), { toolBridge: false })).json()
+    assert.equal(chat ? disabled.choices[0].message.content : disabled.content[0].text, pair)
+  }
+})
+
+test("Dot verification requires actual child roles, model and both current final messages", () => {
+  const names = ["alpha", "beta"]
+  const parent = { meta: { source: "exec", id: "parent" }, messages: names.map((name) => ({
+    author: `/root/${name}`, recipient: "/root", content: [{ text: `Message Type: FINAL_ANSWER\nPayload:\n${name}` }],
+  })) }
+  const logs = [parent, ...names.map((name) => ({
+    answer: name,
+    model: "codex-aeon/gpt-6.3-astra",
+    meta: { source: { subagent: { thread_spawn: {
+      agent_path: `/root/${name}`, agent_role: "dot-review", parent_thread_id: "parent",
+    } } } },
+  }))]
+  assert.deepEqual(verifiedResults(logs, names).map((r) => r.text), names)
+  logs[2].model = "wrong"
+  assert.throws(() => verifiedResults(logs, names), /beta/)
+  logs[2].model = logs[1].model
+  logs[2].answer = "old answer"
+  assert.throws(() => verifiedResults(logs, names), /beta/)
+  logs[2].answer = "beta"
+  parent.messages.pop()
+  assert.throws(() => verifiedResults(logs, names), /beta/)
+})
+
+test("MCP approval only clicks once for the current task, never for normal chat", () => {
+  const task = { fileId: "gwb_12345678", taskId: "t_12345678" }
+  const check = (current, innerText, card) => {
+    let clicks = 0
+    const button = {
+      innerText, offsetParent: {}, getAttribute: () => null,
+      closest: () => ({ innerText: card }), click: () => clicks++,
+    }
+    const document = {
+      querySelector: () => null,
+      querySelectorAll: (s) => s.startsWith("button,") ? [button, button] : [],
+    }
+    new Function("document", buildPollScript(current))(document)
+    return clicks
+  }
+  const card = `Write outbox ${task.taskId}`
+  assert.equal(check(null, "Allow once", card), 0)
+  assert.equal(check(task, "Always allow", card), 0)
+  assert.equal(check(task, "Allow once", "Write outbox t_87654321"), 0)
+  assert.equal(check(task, "Allow once", card), 1)
+  assert.equal(check(task, "允许一次", `read_inbox ${task.fileId}`), 1)
+})
 
 function makeTempDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), "gwb-test-"))
