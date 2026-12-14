@@ -19,6 +19,7 @@ import {
   parseResponsesRequest,
 } from "../lib/translator.mjs"
 import { startServer } from "../server.mjs"
+import { parseGenaiRequest } from "../lib/genai.mjs"
 import { buildPollScript } from "../lib/browser-driver.mjs"
 import { verifiedResults } from "../lib/dot-session.mjs"
 import { readProjectFile, reviewEdit } from "../lib/dot-files.mjs"
@@ -410,6 +411,19 @@ test("Console defaults to Gemini first and uses the correct gateway address for 
     await fields.addrCopy.onclick()
     assert.equal(copied, fields.endpointUrl.textContent)
   }
+})
+
+test("Gemini matches parallel same-name responses by explicit ID or call order", () => {
+  const call = (file, id) => ({ functionCall: { name: "read", id, args: { file } } })
+  const result = (value, id) => ({ functionResponse: { name: "read", id, response: { value } } })
+  const { turns } = parseGenaiRequest({ contents: [
+    { role: "model", parts: [call("a"), call("b", "known"), call("c")] },
+    { role: "user", parts: [result("B", "known"), result("A"), result("C")] },
+  ] }, "gemini-web-auto")
+  const ids = extractToolCallsFromText(turns[0].text).toolCalls.map(t => t.id)
+  assert.equal(new Set(ids).size, 3)
+  assert.equal(ids[1], "known")
+  assert.deepEqual(turns.slice(1).map(t => t.text.match(/id="([^"]+)"/)[1]), [ids[1], ids[0], ids[2]])
 })
 
 test("Gemini gateway: discovery, authenticated unary and SSE inference, tools and errors", async () => {
