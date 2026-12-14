@@ -21,7 +21,7 @@ import {
 } from "../lib/translator.mjs"
 import { startServer } from "../server.mjs"
 import { parseGenaiRequest } from "../lib/genai.mjs"
-import { buildPollScript } from "../lib/browser-driver.mjs"
+import { buildPollScript, isMcpPermissionPrompt } from "../lib/browser-driver.mjs"
 import { verifiedResults } from "../lib/dot-session.mjs"
 import { readProjectFile, reviewEdit } from "../lib/dot-files.mjs"
 
@@ -826,6 +826,46 @@ test("8. local_proxy: false serializes concurrent requests via shared module-lev
     await new Promise((resolve) => fakeCdp.close(resolve))
     if (prevDir === undefined) delete process.env.GEMINI_WEB_BRIDGE_DIR
     else process.env.GEMINI_WEB_BRIDGE_DIR = prevDir
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("Simple onboarding defaults to Direct DOM, hides MCP in advanced, caps UI test timeout, and detects MCP permission cards", async () => {
+  const dir = makeTempDir()
+  let seenTimeout
+  const driver = {
+    async runPrompt(_prompt, opts) {
+      seenTimeout = opts.timeoutMs
+      return { text: "OK" }
+    },
+  }
+  const svc = await startServer({ port: 0, mcpPort: 0, dataDir: dir, driver })
+  try {
+    assert.equal(svc.store.get().bridgeMode, "dom")
+    const plugin = await pluginEntry.GeminiWebBridgePlugin({ magpie: { option: () => undefined } })
+    const bridgeOpt = plugin.auth.options.find((o) => o.key === "bridge_mode")
+    assert.equal(bridgeOpt?.default, "dom")
+
+    const res = await fetch(`http://127.0.0.1:${svc.port}/api/ui/test`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-UI-Token": svc.store.uiToken },
+      body: JSON.stringify({ protocol: "genai", prompt: "Reply with exactly: OK" }),
+    })
+    assert.equal(res.status, 200)
+    assert.ok(seenTimeout <= 45_000)
+
+    const html = fs.readFileSync(new URL("../ui/index.html", import.meta.url), "utf8")
+    const advIdx = html.indexOf('id="advBody"')
+    assert.ok(advIdx > 0)
+    assert.ok(html.indexOf('id="btnOpenGemini"') < advIdx)
+    assert.ok(html.indexOf('id="btnRunTest"') < advIdx)
+    assert.ok(html.indexOf('id="btnTunnelToggle"') > advIdx)
+
+    assert.equal(isMcpPermissionPrompt("Gemini Web Bridge Mcp\nLet Gemini use read inbox?\nDon't allow Allow once Always allow"), true)
+    assert.equal(isMcpPermissionPrompt("允许一次 始终允许"), true)
+    assert.equal(isMcpPermissionPrompt("OK"), false)
+  } finally {
+    await svc.stop()
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })

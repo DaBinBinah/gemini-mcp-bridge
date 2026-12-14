@@ -177,12 +177,12 @@ export const GeminiWebBridgePlugin = async (input = {}, options = {}) => {
           key: "bridge_mode",
           type: "select",
           label: "Bridge Mode",
-          description: "auto (MCP when tunnel active, else DOM), mcp (DevMode MCP), or dom (direct page)",
-          default: "auto",
+          description: "dom (direct page, default), auto (MCP when tunnel active), or mcp (DevMode MCP)",
+          default: "dom",
           options: [
+            { value: "dom", label: "Direct Browser DOM" },
             { value: "auto", label: "Auto (MCP + DOM fallback)" },
             { value: "mcp", label: "Sandboxed MCP (DevMode)" },
-            { value: "dom", label: "Direct Browser DOM" },
           ],
         },
         {
@@ -250,7 +250,7 @@ export const GeminiWebBridgePlugin = async (input = {}, options = {}) => {
             // Read options dynamically on every request (never cached at plugin init)
             const localProxyEnabled = isLocalProxyEnabled(magpie, options)
             const port = getNumberOption(magpie, "port", options?.port || DEFAULT_LOCAL_PORT)
-            const bridgeMode = String(getOption(magpie, "bridge_mode", "auto") || "auto")
+            const bridgeMode = String(getOption(magpie, "bridge_mode", "dom") || "dom")
             const toolBridge = getBoolOption(magpie, "tool_bridge", true)
             const autoTunnel = getBoolOption(magpie, "auto_tunnel", false)
 
