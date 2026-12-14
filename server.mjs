@@ -345,7 +345,13 @@ export async function startServer({
           const allowed = {}
           if (typeof body.cdpUrl === "string") allowed.cdpUrl = body.cdpUrl.trim()
           if (typeof body.geminiUrl === "string") allowed.geminiUrl = body.geminiUrl.trim()
-          if (typeof body.customMcpBaseUrl === "string") allowed.customMcpBaseUrl = body.customMcpBaseUrl.trim()
+          if (typeof body.customMcpBaseUrl === "string") {
+            const address = body.customMcpBaseUrl.trim()
+            if (address && (!/^https:\/\/[^/\s\\]/i.test(address) || !URL.canParse(address) || address.includes("#"))) {
+              return sendJson(res, 400, { ok: false, error: "请填写完整的 HTTPS 地址，例如 https://mcp.example.com" }, cors)
+            }
+            allowed.customMcpBaseUrl = address
+          }
           if (["auto", "mcp", "dom"].includes(body.bridgeMode)) allowed.bridgeMode = body.bridgeMode
           if (typeof body.autoApproveTools === "boolean") allowed.autoApproveTools = body.autoApproveTools
           if (typeof body.toolBridge === "boolean") allowed.toolBridge = body.toolBridge
@@ -354,7 +360,7 @@ export async function startServer({
             allowed.timeoutMs = Number(body.timeoutMs)
           }
           const updated = store.update(allowed)
-          if (updated.customMcpBaseUrl) tunnel.stop()
+          if (allowed.customMcpBaseUrl) tunnel.stop()
           pushLog({ type: "settings", message: "Updated settings" })
           return sendJson(res, 200, { ok: true, settings: updated, tunnel: tunnel.getStatus() }, cors)
         } catch (err) {

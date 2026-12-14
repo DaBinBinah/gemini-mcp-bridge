@@ -246,16 +246,22 @@ test("saving a custom MCP address stops the managed Quick Tunnel", async () => {
     let signal
     svc.tunnel.child = { exitCode: null, kill: (s) => { signal = s } }
     svc.tunnel.publicBaseUrl = "https://test-only.trycloudflare.com"
-    const save = async (customMcpBaseUrl) => {
+    const save = async (customMcpBaseUrl, expectedStatus = 200) => {
       const res = await fetch(`http://127.0.0.1:${svc.port}/api/ui/settings`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-UI-Token": svc.store.uiToken },
         body: JSON.stringify({ customMcpBaseUrl }),
       })
-      assert.equal(res.status, 200)
-      return (await res.json()).tunnel.mode
+      assert.equal(res.status, expectedStatus)
+      const result = await res.json()
+      return result.ok ? result.tunnel.mode : result.error
     }
     assert.equal(await save("  "), "quick")
+    for (const invalid of ["mcp.example.test", "http://mcp.example.test", "https://", "https://mcp.example.test:bad"]) {
+      assert.match(await save(invalid, 400), /HTTPS/)
+      assert.equal(svc.store.get().customMcpBaseUrl, "")
+      assert.equal(svc.tunnel.getStatus().mode, "quick")
+    }
     assert.equal(signal, undefined)
     assert.equal(await save("https://mcp.example.test"), "custom")
     assert.equal(signal, "SIGTERM")

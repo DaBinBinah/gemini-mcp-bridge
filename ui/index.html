@@ -863,7 +863,7 @@
         toolBridge: draft.toolBridge,
       }),
     });
-    if (!result.ok) return toast("设置保存失败");
+    if (!result.ok) return toast(result.error || "设置保存失败");
     await loadStatus(true);
     toast("设置已保存");
   };
