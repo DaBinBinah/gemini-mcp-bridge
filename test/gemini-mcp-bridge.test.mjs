@@ -904,3 +904,46 @@ test("Simple onboarding defaults to Direct DOM, hides MCP in advanced, caps UI t
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test("Direct DOM compacts huge Antigravity system/tool prompts while preserving user message and marks single-turn chats as new", async () => {
+  const bigTools = Array.from({ length: 20 }, (_, i) => ({
+    type: "function",
+    function: {
+      name: `tool_${i}`,
+      description: `Verbose tool description ${i} `.repeat(30),
+      parameters: {
+        type: "object",
+        properties: {
+          path: { type: "string", description: "Very long parameter description ".repeat(20) },
+          mode: { type: "string", enum: ["read", "write"], description: "Another long description ".repeat(20) },
+        },
+        required: ["path"],
+      },
+    },
+  }))
+  const parsed = parseChatRequest({
+    model: "gemini-web-auto",
+    messages: [
+      { role: "system", content: "Long Antigravity system instruction. ".repeat(400) },
+      { role: "user", content: "你好" },
+    ],
+    tools: bigTools,
+  })
+  const full = buildPromptText(parsed, { toolBridge: true })
+  const compact = buildPromptText(parsed, { toolBridge: true, maxChars: 12_000 })
+  assert.ok(full.length > 30_000)
+  assert.ok(compact.length <= 12_000)
+  assert.ok(compact.includes("[User]\n你好"))
+  assert.ok(compact.includes('"name":"tool_0"'))
+
+  let seenOpts
+  await executeProtocolRequest(parsed, {
+    async runPrompt(_prompt, opts) {
+      seenOpts = opts
+      return { text: "你好！有什么可以帮你？" }
+    },
+  })
+  assert.equal(seenOpts.isNewConversation, true)
+  assert.ok(seenOpts.domPromptText.length <= 12_000)
+  assert.ok(seenOpts.domPromptText.includes("[User]\n你好"))
+})
