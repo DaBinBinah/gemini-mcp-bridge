@@ -736,14 +736,12 @@
   };
 
   // Actions
-  document.getElementById("addrCopy").onclick = async () => {
-    await navigator.clipboard.writeText(`http://${document.getElementById("addrText").textContent}/v1`);
-    toast("已复制本地网关地址");
-  };
-  document.getElementById("btnCopyEndpoint").onclick = async () => {
+  async function copyEndpoint() {
     await navigator.clipboard.writeText(document.getElementById("endpointUrl").textContent);
     toast("已复制接口地址");
-  };
+  }
+  document.getElementById("addrCopy").onclick = copyEndpoint;
+  document.getElementById("btnCopyEndpoint").onclick = copyEndpoint;
   document.getElementById("btnCopyKey").onclick = async () => {
     await navigator.clipboard.writeText(currentState?.apiKey || "");
     toast("已复制 API Key");

@@ -386,22 +386,29 @@ test("5. Protocol translator: OpenAI Chat, Responses, Anthropic (stream + non-st
   assert.equal(respJson.output.find((o) => o.type === "function_call").name, "get_weather")
 })
 
-test("Console defaults to Gemini first and uses the correct gateway address for every protocol", () => {
+test("Console defaults to Gemini first and uses the correct gateway address for every protocol", async () => {
   const html = fs.readFileSync(new URL("../ui/index.html", import.meta.url), "utf8")
   assert.match(html, /id="segProto"[^>]*>\s*<button data-proto="genai" class="active">Gemini 原生/)
-  const fields = { endpointUrl: {}, endpointHint: {} }
+  const fields = { endpointUrl: {}, endpointHint: {}, addrCopy: {}, btnCopyEndpoint: {} }
+  let copied
   const context = vm.createContext({
     currentState: { gateway: { port: 54320 } },
     document: { getElementById: id => fields[id] },
+    navigator: { clipboard: { writeText: value => { copied = value } } },
+    toast() {},
   })
   const init = html.match(/let activeProto = [^;]+;/)[0]
   const render = html.match(/function updateEndpointDisplay\(\) \{[\s\S]*?\n  \}/)[0]
   vm.runInContext(`${init}\n${render}\nupdateEndpointDisplay()`, context)
+  vm.runInContext(html.slice(html.indexOf("async function copyEndpoint"), html.indexOf('document.getElementById("btnCopyKey").onclick')), context)
+  assert.equal(fields.addrCopy.onclick, fields.btnCopyEndpoint.onclick)
   assert.equal(fields.endpointUrl.textContent, "http://127.0.0.1:54320")
   assert.match(fields.endpointHint.textContent, /genai/)
   for (const [protocol, suffix] of Object.entries({ openai: "/v1", responses: "/v1/responses", anthropic: "", genai: "" })) {
     vm.runInContext(`activeProto = "${protocol}"; updateEndpointDisplay()`, context)
     assert.equal(fields.endpointUrl.textContent, `http://127.0.0.1:54320${suffix}`)
+    await fields.addrCopy.onclick()
+    assert.equal(copied, fields.endpointUrl.textContent)
   }
 })
 
