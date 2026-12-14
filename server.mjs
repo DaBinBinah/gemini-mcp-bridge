@@ -398,7 +398,7 @@ export async function startServer({
           const started = Date.now()
           const state = store.get()
           const ac = new AbortController()
-          req.on("close", () => {
+          res.on("close", () => {
             if (!res.writableEnded) ac.abort()
           })
           const webRes = await executeProtocolRequest(parsed, activeDriver, {

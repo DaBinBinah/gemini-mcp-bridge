@@ -865,6 +865,40 @@ test("Simple onboarding defaults to Direct DOM, hides MCP in advanced, caps UI t
     assert.equal(isMcpPermissionPrompt("允许 Gemini 使用工具？ 允许一次 始终允许"), true)
     assert.equal(isMcpPermissionPrompt("Use Allow once for a single run and Always allow to skip future prompts."), false)
     assert.equal(isMcpPermissionPrompt("OK"), false)
+
+    // Verify abandoning /api/ui/test aborts the driver signal via res.on("close")
+    let aborted = false
+    const abortSvc = await startServer({
+      port: 0,
+      mcpPort: 0,
+      dataDir: makeTempDir(),
+      driver: {
+        runPrompt(_p, { signal }) {
+          return new Promise((_resolve, reject) => {
+            signal?.addEventListener("abort", () => {
+              aborted = true
+              reject(Object.assign(new Error("aborted"), { httpStatus: 499 }))
+            })
+          })
+        },
+      },
+    })
+    try {
+      const clientAc = new AbortController()
+      const p = fetch(`http://127.0.0.1:${abortSvc.port}/api/ui/test`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-UI-Token": abortSvc.store.uiToken },
+        body: JSON.stringify({ protocol: "genai", prompt: "hi" }),
+        signal: clientAc.signal,
+      }).catch(() => {})
+      await new Promise((r) => setTimeout(r, 80))
+      clientAc.abort()
+      await p
+      await new Promise((r) => setTimeout(r, 80))
+      assert.equal(aborted, true)
+    } finally {
+      await abortSvc.stop()
+    }
   } finally {
     await svc.stop()
     fs.rmSync(dir, { recursive: true, force: true })
