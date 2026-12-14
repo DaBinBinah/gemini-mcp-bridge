@@ -14,7 +14,11 @@
 
 1. **安装并登录插件**：在 Magpie「发现」搜索并安装 **`gemini-mcp-bridge`**（或运行 `magpie plugin add gemini-mcp-bridge@1.2.3`），登录时输入 `local`。
 2. **登录 Gemini 网页**：打开 Magpie 侧边栏的 **Gemini MCP Bridge**，点 **「打开 Gemini」**，在弹出的 Chrome 窗口登录你的 Google 账号（看到聊天输入框即可，无需开 MCP 隧道）。
-3. **在 Antigravity 里启用**：打开 Magpie 左侧 **Agent → Antigravity**（注意不是 Antigravity CLI），打开开关并选 **Gemini Web Auto**，再按 **`⌘Q` 完全退出** Antigravity 重开即可使用。
+3. **在 Antigravity 里启用**：打开 Magpie 左侧 **Agent → Antigravity**（注意不是 Antigravity CLI），打开开关并选择模型，再按 **`⌘Q` 完全退出** Antigravity 重开即可使用：
+   - `gemini-web-auto` → 保持网页当前选择
+   - `gemini-4-hydrogen` / Flash → **4 Hydrogen**（Fast / 日常帮助）
+   - `gemini-4-neon` → **4 Neon**（Thinking / Pro / 更深入的分析）
+   - `gemini-4-carbon` → **4 Carbon**（Ultra / 代码和复杂工作）
 
 > 控制台默认采用 **Direct DOM** 页面直连，不需要碰终端、API Key 或 MCP 隧道；外部软件直连与可选 MCP 隧道都收在控制台的「高级设置」里。
 
