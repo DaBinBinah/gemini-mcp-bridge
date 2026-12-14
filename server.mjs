@@ -397,10 +397,15 @@ export async function startServer({
             : parseChatRequest({ model, messages: [{ role: "user", content: prompt }] })
           const started = Date.now()
           const state = store.get()
+          const ac = new AbortController()
+          res.on("close", () => {
+            if (!res.writableEnded) ac.abort()
+          })
           const webRes = await executeProtocolRequest(parsed, activeDriver, {
             mode: state.bridgeMode,
             toolBridge: state.toolBridge,
-            timeoutMs: state.timeoutMs,
+            timeoutMs: Math.min(state.timeoutMs || 45_000, 45_000),
+            signal: ac.signal,
           })
           const data = await webRes.json()
           const elapsedMs = Date.now() - started

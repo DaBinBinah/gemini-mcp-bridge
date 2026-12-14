@@ -318,6 +318,25 @@
     opacity: 0; pointer-events: none; transition: all .18s ease; z-index: 99;
   }
   .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  .steps { display: flex; flex-direction: column; gap: 12px; }
+  .step {
+    display: flex; align-items: flex-start; gap: 12px;
+    padding: 12px 14px; border-radius: 10px; background: var(--surface-alt);
+    border: 1px solid var(--border);
+  }
+  .step-num {
+    width: 24px; height: 24px; border-radius: 999px; flex: 0 0 auto;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 600; background: var(--track); color: var(--text-secondary);
+  }
+  .step-num.done { background: var(--ok); color: #fff; }
+  .step-body { flex: 1; min-width: 0; }
+  .step-title { font-weight: 600; font-size: 13.5px; margin-bottom: 3px; }
+  .step-desc { font-size: 12.5px; color: var(--text-secondary); line-height: 1.5; }
+  .step-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .adv-block { padding-top: 14px; margin-top: 14px; border-top: 1px solid var(--divider); }
+  .adv-block:first-child { padding-top: 0; margin-top: 0; border-top: none; }
 </style>
 </head>
 <body>
@@ -341,132 +360,49 @@
 
   <section>
     <div class="section-head">
-      <span class="section-title">账号与 MCP 隧道</span>
+      <span class="section-title">3 步快速开始</span>
     </div>
     <div class="card">
-      <div class="status-row">
-        <div class="status-info">
-          <span id="browserDot" class="dot warn"></span>
-          <div>
-            <span id="browserStatusText" class="status-text">正在读取浏览器登录状态…</span>
-            <span id="browserMeta" class="status-meta"></span>
-          </div>
-        </div>
-        <div class="btn-group">
-          <button id="btnOpenGemini" class="btn">打开 Gemini</button>
-          <button id="btnTunnelToggle" class="btn">启动 MCP 隧道</button>
-          <button id="btnLinkMcp" class="btn primary">一键关联 MCP</button>
-        </div>
-      </div>
-      <div class="mcp-bar">
-        <span id="tunnelDot" class="dot"></span>
-        <div id="mcpUrlText" class="mcp-url">尚未启动 Cloudflare Quick Tunnel（仅暴露沙箱 read_inbox / write_outbox）</div>
-        <button id="btnCopyMcp" class="btn subtle">复制 MCP 地址</button>
-      </div>
-    </div>
-  </section>
-
-  <div class="workspace-grid">
-    <section>
-      <div class="section-head"><span class="section-title">常用设置</span></div>
-      <div class="card">
-        <div class="pref-row">
-          <div class="pref-top">
-            <span class="pref-label">桥接模式</span>
-            <div id="segMode" class="seg">
-              <button data-val="auto" class="active">Auto</button>
-              <button data-val="mcp">MCP 沙箱</button>
-              <button data-val="dom">Direct DOM</button>
+      <div class="steps">
+        <div class="step">
+          <div id="step1Num" class="step-num">1</div>
+          <div class="step-body">
+            <div class="step-title">登录 Gemini 网页</div>
+            <div class="status-info" style="margin-top:4px">
+              <span id="browserDot" class="dot warn"></span>
+              <div>
+                <span id="browserStatusText" class="status-text">正在读取浏览器登录状态…</span>
+                <span id="browserMeta" class="status-meta"></span>
+              </div>
             </div>
-          </div>
-          <div id="modeDesc" class="pref-desc">短消息直连页面极速响应，长上下文自动走沙箱 MCP。</div>
-        </div>
-
-        <div class="pref-row">
-          <div class="pref-top">
-            <span class="pref-label">工具调用桥接</span>
-            <div id="segTools" class="seg">
-              <button data-val="true" class="active">开启</button>
-              <button data-val="false">关闭</button>
-            </div>
-          </div>
-          <div class="pref-desc">将 Gemini / OpenAI / Anthropic 工具调用映射为 Agent 兼容格式。</div>
-        </div>
-
-        <div class="pref-row">
-          <div class="pref-top">
-            <span class="pref-label">MCP 工具确认卡</span>
-            <div id="segApprove" class="seg">
-              <button data-val="true" class="active">自动允许</button>
-              <button data-val="false">手动确认</button>
-            </div>
-          </div>
-          <div class="pref-desc">仅对显示本次任务标识的收发工具点「允许一次」，其他卡片请手动确认。</div>
-        </div>
-      </div>
-    </section>
-
-    <section>
-      <div class="section-head"><span class="section-title">接入其他软件</span></div>
-      <div class="card">
-        <div class="pref-row">
-          <div class="field-head">
-            <span class="field-label">接口地址</span>
-            <span class="field-hint" id="endpointHint">Antigravity 网关 · genai（不加 /v1）</span>
-          </div>
-          <div class="copy-input">
-            <span id="endpointUrl">http://127.0.0.1:14328</span>
-            <button id="btnCopyEndpoint" class="copy-icon" title="复制地址">❐</button>
-          </div>
-          <div style="margin-top:10px">
-            <div id="segProto" class="seg">
-              <button data-proto="genai" class="active">Gemini 原生</button>
-              <button data-proto="responses">OpenAI Responses</button>
-              <button data-proto="openai">OpenAI 兼容</button>
-              <button data-proto="anthropic">Anthropic 兼容</button>
+            <div class="step-actions">
+              <button id="btnOpenGemini" class="btn primary">打开 Gemini</button>
             </div>
           </div>
         </div>
 
-        <div class="pref-row">
-          <div class="field-head">
-            <span class="field-label">访问密钥 (API Key)</span>
-            <span class="field-hint">外部软件请求时必填</span>
-          </div>
-          <div class="copy-input">
-            <span id="apiKeyText">-</span>
-            <button id="btnCopyKey" class="copy-icon" title="复制密钥">❐</button>
-          </div>
-          <div style="margin-top:8px">
-            <button id="btnRotateKey" class="link-btn accent">+ 轮换密钥</button>
+        <div class="step">
+          <div class="step-num">2</div>
+          <div class="step-body">
+            <div class="step-title">在喜鹊开启 Antigravity</div>
+            <div class="step-desc">点左侧 <strong>Agent</strong>，往下找到 <strong>Antigravity</strong>（注意不是 Antigravity CLI），打开开关并选择 <strong>Gemini Web Auto</strong>。</div>
           </div>
         </div>
-      </div>
-    </section>
-  </div>
 
-  <section>
-    <div class="section-head">
-      <span class="section-title">可用模型</span>
-      <div class="section-actions">
-        <button id="btnSelectAll" class="link-btn">全选</button>
-        <button id="btnClearAll" class="link-btn">清空</button>
-      </div>
-    </div>
-    <div class="card">
-      <div class="models-toolbar">
-        <div id="segModelFilter" class="seg">
-          <button data-filter="all" class="active">全部</button>
-          <button data-filter="selected">已选</button>
-          <button data-filter="g4">Gemini 4</button>
-          <button data-filter="g3">Gemini 3</button>
+        <div class="step">
+          <div class="step-num">3</div>
+          <div class="step-body">
+            <div class="step-title">重启 Antigravity，或先一键测通</div>
+            <div class="step-desc">按 <strong>⌘Q</strong> 完全退出 Antigravity 再重新打开即可使用。不确定通不通？先点下面测试一下：</div>
+            <div class="step-actions">
+              <select id="testModel" style="min-width:170px"></select>
+              <input id="testPrompt" type="text" style="flex:1;min-width:180px" value="Reply with exactly: OK">
+              <button id="btnRunTest" class="btn primary">一键测试</button>
+              <span id="testMeta" class="field-hint"></span>
+            </div>
+            <pre id="testOut" class="out" hidden></pre>
+          </div>
         </div>
-        <button id="btnRefreshModels" class="btn">↻ 刷新模型</button>
-      </div>
-      <div id="modelChips" class="chips"></div>
-      <div class="add-row">
-        <input id="customModelInput" type="text" placeholder="手动添加自定义模型 ID…">
-        <button id="btnAddModel" class="btn">添加</button>
       </div>
     </div>
   </section>
@@ -475,13 +411,130 @@
     <div class="card">
       <div id="advToggle" class="accordion-head">
         <div>
-          <span class="accordion-title">高级设置与连通性检测</span>
-          <span class="accordion-sub">Chrome CDP 地址、自定义隧道域名、实时测试与日志</span>
+          <span class="accordion-title">高级设置（一般无需修改）</span>
+          <span class="accordion-sub">MCP 隧道、外部软件接口、桥接模式、模型与日志</span>
         </div>
         <span id="advArrow" style="color:var(--text-tertiary)">›</span>
       </div>
       <div id="advBody" class="accordion-body">
-        <div class="adv-grid">
+        <div class="adv-block">
+          <div class="status-row">
+            <div class="status-info">
+              <div>
+                <span class="field-label">沙箱 MCP 隧道（可选）</span>
+                <span class="status-meta">· 日常使用无需开启，仅超长上下文被网页截断时使用</span>
+              </div>
+            </div>
+            <div class="btn-group">
+              <button id="btnTunnelToggle" class="btn">启动 MCP 隧道</button>
+              <button id="btnLinkMcp" class="btn">一键关联 MCP</button>
+            </div>
+          </div>
+          <div class="mcp-bar">
+            <span id="tunnelDot" class="dot"></span>
+            <div id="mcpUrlText" class="mcp-url">尚未启动 Cloudflare Quick Tunnel（仅暴露沙箱 read_inbox / write_outbox）</div>
+            <button id="btnCopyMcp" class="btn subtle">复制 MCP 地址</button>
+          </div>
+        </div>
+
+        <div class="adv-block workspace-grid">
+          <div>
+            <div class="pref-row">
+              <div class="pref-top">
+                <span class="pref-label">桥接模式</span>
+                <div id="segMode" class="seg">
+                  <button data-val="dom" class="active">Direct DOM</button>
+                  <button data-val="auto">Auto</button>
+                  <button data-val="mcp">MCP 沙箱</button>
+                </div>
+              </div>
+              <div id="modeDesc" class="pref-desc">仅通过本机 Chrome CDP 页面直连对话，不依赖公网隧道。</div>
+            </div>
+
+            <div class="pref-row">
+              <div class="pref-top">
+                <span class="pref-label">工具调用桥接</span>
+                <div id="segTools" class="seg">
+                  <button data-val="true" class="active">开启</button>
+                  <button data-val="false">关闭</button>
+                </div>
+              </div>
+              <div class="pref-desc">将 Gemini / OpenAI / Anthropic 工具调用映射为 Agent 兼容格式。</div>
+            </div>
+
+            <div class="pref-row">
+              <div class="pref-top">
+                <span class="pref-label">MCP 工具确认卡</span>
+                <div id="segApprove" class="seg">
+                  <button data-val="true" class="active">自动允许</button>
+                  <button data-val="false">手动确认</button>
+                </div>
+              </div>
+              <div class="pref-desc">仅对显示本次任务标识的收发工具点「允许一次」，其他卡片请手动确认。</div>
+            </div>
+          </div>
+
+          <div>
+            <div class="pref-row">
+              <div class="field-head">
+                <span class="field-label">接口地址</span>
+                <span class="field-hint" id="endpointHint">Antigravity 网关 · genai（不加 /v1）</span>
+              </div>
+              <div class="copy-input">
+                <span id="endpointUrl">http://127.0.0.1:14328</span>
+                <button id="btnCopyEndpoint" class="copy-icon" title="复制地址">❐</button>
+              </div>
+              <div style="margin-top:10px">
+                <div id="segProto" class="seg">
+                  <button data-proto="genai" class="active">Gemini 原生</button>
+                  <button data-proto="responses">OpenAI Responses</button>
+                  <button data-proto="openai">OpenAI 兼容</button>
+                  <button data-proto="anthropic">Anthropic 兼容</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="pref-row">
+              <div class="field-head">
+                <span class="field-label">访问密钥 (API Key)</span>
+                <span class="field-hint">外部软件请求时必填</span>
+              </div>
+              <div class="copy-input">
+                <span id="apiKeyText">-</span>
+                <button id="btnCopyKey" class="copy-icon" title="复制密钥">❐</button>
+              </div>
+              <div style="margin-top:8px">
+                <button id="btnRotateKey" class="link-btn accent">+ 轮换密钥</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="adv-block">
+          <div class="section-head" style="margin-bottom:8px">
+            <span class="field-label">可用模型</span>
+            <div class="section-actions">
+              <button id="btnSelectAll" class="link-btn">全选</button>
+              <button id="btnClearAll" class="link-btn">清空</button>
+            </div>
+          </div>
+          <div class="models-toolbar">
+            <div id="segModelFilter" class="seg">
+              <button data-filter="all" class="active">全部</button>
+              <button data-filter="selected">已选</button>
+              <button data-filter="g4">Gemini 4</button>
+              <button data-filter="g3">Gemini 3</button>
+            </div>
+            <button id="btnRefreshModels" class="btn">↻ 刷新模型</button>
+          </div>
+          <div id="modelChips" class="chips"></div>
+          <div class="add-row">
+            <input id="customModelInput" type="text" placeholder="手动添加自定义模型 ID…">
+            <button id="btnAddModel" class="btn">添加</button>
+          </div>
+        </div>
+
+        <div class="adv-block adv-grid">
           <div>
             <div class="field-head"><span class="field-label">Chrome CDP 地址</span></div>
             <input id="setCdpUrl" type="text" style="width:100%" placeholder="http://127.0.0.1:29229">
@@ -492,17 +545,7 @@
           </div>
         </div>
 
-        <div style="padding-top:10px;border-top:1px solid var(--divider)">
-          <div class="field-head"><span class="field-label">连通性测试</span><span id="testMeta" class="field-hint"></span></div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <select id="testModel" style="min-width:190px"></select>
-            <input id="testPrompt" type="text" style="flex:1;min-width:200px" value="Reply with exactly: OK">
-            <button id="btnRunTest" class="btn primary">发送测试请求</button>
-          </div>
-          <pre id="testOut" class="out" hidden></pre>
-        </div>
-
-        <div style="margin-top:14px;padding-top:10px;border-top:1px solid var(--divider)">
+        <div class="adv-block">
           <div class="field-head"><span class="field-label">最近日志</span></div>
           <div id="logs" class="log-list">暂无记录</div>
         </div>
@@ -527,7 +570,7 @@
 <script>
   const UI_TOKEN = __GWB_UI_TOKEN__;
   let currentState = null;
-  let draft = { bridgeMode: "auto", toolBridge: true, autoApproveTools: true, cdpUrl: "", customMcpBaseUrl: "" };
+  let draft = { bridgeMode: "dom", toolBridge: true, autoApproveTools: true, cdpUrl: "", customMcpBaseUrl: "" };
   let selectedModels = new Set();
   let customModels = [];
   let modelFilter = "all";
@@ -647,17 +690,21 @@
     // Browser status
     const b = data.browser || {};
     const bDot = document.getElementById("browserDot");
+    const step1 = document.getElementById("step1Num");
     if (b.loggedIn) {
       bDot.className = "dot ok";
+      if (step1) { step1.className = "step-num done"; step1.textContent = "✓"; }
       document.getElementById("browserStatusText").textContent = "已登录 Gemini Web";
       document.getElementById("browserMeta").textContent = b.tabUrl ? `· ${b.tabUrl}` : "";
     } else if (b.cdpConnected) {
       bDot.className = "dot warn";
-      document.getElementById("browserStatusText").textContent = b.geminiTabOpen ? "待登录 Google 账号" : "CDP 已连接，未打开 Gemini 标签页";
+      if (step1) { step1.className = "step-num"; step1.textContent = "1"; }
+      document.getElementById("browserStatusText").textContent = b.geminiTabOpen ? "请切回 Gemini 聊天页或登录 Google 账号" : "CDP 已连接，未打开 Gemini 标签页";
       document.getElementById("browserMeta").textContent = `· ${b.cdpUrl || ""}`;
     } else {
       bDot.className = "dot err";
-      document.getElementById("browserStatusText").textContent = "未连接 Chrome CDP";
+      if (step1) { step1.className = "step-num"; step1.textContent = "1"; }
+      document.getElementById("browserStatusText").textContent = "未连接 Chrome CDP（点下方「打开 Gemini」自动启动）";
       document.getElementById("browserMeta").textContent = b.error || "";
     }
 
@@ -679,14 +726,14 @@
     // Draft settings
     const s = data.settings || {};
     draft = {
-      bridgeMode: s.bridgeMode || "auto",
+      bridgeMode: s.bridgeMode || "dom",
       toolBridge: s.toolBridge !== false,
       autoApproveTools: s.autoApproveTools !== false,
       cdpUrl: s.cdpUrl || "",
       customMcpBaseUrl: s.customMcpBaseUrl || "",
     };
     renderSeg("segMode", draft.bridgeMode);
-    document.getElementById("modeDesc").textContent = MODE_DESC[draft.bridgeMode] || MODE_DESC.auto;
+    document.getElementById("modeDesc").textContent = MODE_DESC[draft.bridgeMode] || MODE_DESC.dom;
     renderSeg("segTools", draft.toolBridge);
     renderSeg("segApprove", draft.autoApproveTools);
     syncAddress("setCdpUrl", draft.cdpUrl, resetAddresses);
@@ -831,29 +878,38 @@
   };
 
   document.getElementById("btnRunTest").onclick = async () => {
+    const btn = document.getElementById("btnRunTest");
     const out = document.getElementById("testOut");
     const meta = document.getElementById("testMeta");
+    btn.disabled = true;
     out.hidden = false;
     out.textContent = "正在通过 Chrome CDP 调用 Gemini Web…";
     meta.textContent = "";
     const t0 = Date.now();
-    const res = await api("/api/ui/test", {
-      method: "POST",
-      body: JSON.stringify({
-        protocol: activeProto,
-        model: document.getElementById("testModel").value,
-        prompt: document.getElementById("testPrompt").value,
-      }),
-    });
-    const ms = res.elapsedMs ?? (Date.now() - t0);
-    const replyText = res.text ?? res.data?.candidates?.[0]?.content?.parts?.[0]?.text ?? res.data?.choices?.[0]?.message?.content ?? "";
-    const errText =
-      (typeof res.error === "string" ? res.error : res.error?.message) ||
-      res.data?.error?.message ||
-      JSON.stringify(res);
-    meta.textContent = res.ok ? `耗时 ${ms} ms` : `失败 (${ms} ms)`;
-    out.textContent = res.ok ? (replyText || "(空响应)") : `错误：${errText}`;
-    await loadStatus();
+    try {
+      const res = await api("/api/ui/test", {
+        method: "POST",
+        body: JSON.stringify({
+          protocol: activeProto,
+          model: document.getElementById("testModel").value,
+          prompt: document.getElementById("testPrompt").value,
+        }),
+      });
+      const ms = res.elapsedMs ?? (Date.now() - t0);
+      const replyText = res.text ?? res.data?.candidates?.[0]?.content?.parts?.[0]?.text ?? res.data?.choices?.[0]?.message?.content ?? "";
+      const errText =
+        (typeof res.error === "string" ? res.error : res.error?.message) ||
+        res.data?.error?.message ||
+        JSON.stringify(res);
+      meta.textContent = res.ok ? `耗时 ${ms} ms` : `失败 (${ms} ms)`;
+      out.textContent = res.ok ? (replyText || "(空响应)") : `错误：${errText}`;
+    } catch (err) {
+      meta.textContent = `失败 (${Date.now() - t0} ms)`;
+      out.textContent = `错误：${err?.message || String(err)}`;
+    } finally {
+      btn.disabled = false;
+      await loadStatus().catch(() => {});
+    }
   };
 
   document.getElementById("btnSave").onclick = async () => {
