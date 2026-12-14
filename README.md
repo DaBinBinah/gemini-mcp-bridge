@@ -15,7 +15,7 @@
 也可以用命令行安装：
 
 ```bash
-magpie plugin add gemini-mcp-bridge@1.1.0
+magpie plugin add gemini-mcp-bridge@1.2.0
 magpie plugin login gemini-mcp-bridge
 ```
 
@@ -24,13 +24,13 @@ magpie plugin login gemini-mcp-bridge
 
 ## 在 Antigravity 中使用 Gemini 网页版
 
-**Gemini 原生直连（开发版）**：在插件控制台「接入其他软件」中默认选中 **Gemini 原生**。按 [Antigravity 网关说明](https://docs.cloud.google.com/gemini/enterprise/docs/ai-developer-tools/deploy-enterprise-gateway) 设置网关地址 `http://127.0.0.1:14328`（不加 `/v1`）、协议 `genai`、模型 `gemini-web-auto`，密钥用控制台的访问密钥，不是 Google API Key。保持插件本地网关与 Chrome 运行，重启 Antigravity。无需开启 MCP 隧道。
+**Gemini 原生直连**：在插件控制台「接入其他软件」中默认选中 **Gemini 原生**。按 [Antigravity 网关说明](https://docs.cloud.google.com/gemini/enterprise/docs/ai-developer-tools/deploy-enterprise-gateway) 设置网关地址 `http://127.0.0.1:14328`（不加 `/v1`）、协议 `genai`、模型 `gemini-web-auto`，密钥用控制台的访问密钥，不是 Google API Key。保持插件本地网关与 Chrome 运行，重启 Antigravity。无需开启 MCP 隧道。
 
-**喜鹊自动配置（含 1.1.0）**：在 Magpie 打开 **Agent → Antigravity**，选择 **Gemini Web Auto**（`gemini-mcp-bridge/gemini-web-auto`），重启 Antigravity。[喜鹊会设置 OpenAI 协议](https://usemagpie.ai/docs/zh/antigravity)，不用再手动配置直连。控制台的协议选项不会改写喜鹊或 Antigravity 的设置。
+**喜鹊自动配置**：在 Magpie 打开 **Agent → Antigravity**，选择 **Gemini Web Auto**（`gemini-mcp-bridge/gemini-web-auto`），重启 Antigravity。[喜鹊会设置 OpenAI 协议](https://usemagpie.ai/docs/zh/antigravity)，不用再手动配置直连。控制台的协议选项不会改写喜鹊或 Antigravity 的设置。
 
 原生接口支持模型列表、文本对话、SSE 流式回复和函数调用，不是完整的 Gemini API。实际模型以 Gemini 网页当前选择为准，不支持上传附件或控制采样参数。
 
-默认 Agent 的工具说明过长时，网页可能截断请求。把 [web-editor 示例](https://github.com/DaBinBinah/gemini-mcp-bridge/blob/v1.1.0/examples/web-editor/agent.md) 放在项目的 `.agents/agents/web-editor/agent.md`，在 Antigravity 中选择 `web-editor`。该示例只开放查看和修改文件，关闭命令执行；项目内容可能发送至 Google。建议先在样例项目中试用。
+默认 Agent 的工具说明过长时，网页可能截断请求。把 [web-editor 示例](https://github.com/DaBinBinah/gemini-mcp-bridge/blob/v1.2.0/examples/web-editor/agent.md) 放在项目的 `.agents/agents/web-editor/agent.md`，在 Antigravity 中选择 `web-editor`。该示例只开放查看和修改文件，关闭命令执行；项目内容可能发送至 Google。建议先在样例项目中试用。
 
 ## Gemini 指挥 Dot（实验性命令行功能）
 
@@ -40,8 +40,8 @@ magpie plugin login gemini-mcp-bridge
 2. 安装 Codex CLI 和 Node.js 22 或更新版，在项目目录执行下列命令。默认连接 `127.0.0.1:3425`，自定义端口加 `--port 端口号`。仅支持本机无需额外密钥的 Magpie 网关。
 
 ```bash
-npx --package=gemini-mcp-bridge@1.1.0 gemini-dot --file src/calc.js '检查边界条件' '设计两个单元测试'
-npx --package=gemini-mcp-bridge@1.1.0 gemini-dot --edit src/calc.js '将 double 函数修正为返回输入的两倍'
+npx --package=gemini-mcp-bridge@1.2.0 gemini-dot --file src/calc.js '检查边界条件' '设计两个单元测试'
+npx --package=gemini-mcp-bridge@1.2.0 gemini-dot --edit src/calc.js '将 double 函数修正为返回输入的两倍'
 ```
 
 每次传 1～2 个独立任务。父模型为 `gemini-mcp-bridge/gemini-web-auto`，由它向 `dot-review`（`codex-aeon/gpt-6.3-astra`）派单。每轮使用新的后台 Gemini 对话，关闭标签页不会删除网页历史。脚本只接受本次 Codex 记录里匹配角色、模型和任务名的最终消息；结果缺失时报错，Gemini 汇总仅供参考，以子任务原文为准。
