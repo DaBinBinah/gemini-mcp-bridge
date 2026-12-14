@@ -250,7 +250,7 @@ export const GeminiWebBridgePlugin = async (input = {}, options = {}) => {
             // Read options dynamically on every request (never cached at plugin init)
             const localProxyEnabled = isLocalProxyEnabled(magpie, options)
             const port = getNumberOption(magpie, "port", options?.port || DEFAULT_LOCAL_PORT)
-            const bridgeMode = String(getOption(magpie, "bridge_mode", "dom") || "dom")
+            const bridgeModeOption = getOption(magpie, "bridge_mode", undefined)
             const toolBridge = getBoolOption(magpie, "tool_bridge", true)
             const autoTunnel = getBoolOption(magpie, "auto_tunnel", false)
 
@@ -338,8 +338,9 @@ export const GeminiWebBridgePlugin = async (input = {}, options = {}) => {
                 ? parseResponsesRequest(body)
                 : parseChatRequest(body)
 
+            const effectiveBridgeMode = String(bridgeModeOption || activeStore?.get?.().bridgeMode || "dom")
             return executeProtocolRequest(parsed, activeDriver, {
-              mode: localProxyEnabled ? bridgeMode : "dom",
+              mode: localProxyEnabled ? effectiveBridgeMode : "dom",
               toolBridge,
               timeoutMs: activeStore?.get?.().timeoutMs,
               signal,
