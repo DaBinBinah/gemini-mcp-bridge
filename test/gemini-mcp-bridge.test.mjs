@@ -21,7 +21,7 @@ import {
 } from "../lib/translator.mjs"
 import { startServer } from "../server.mjs"
 import { parseGenaiRequest } from "../lib/genai.mjs"
-import { buildPollScript, isMcpPermissionPrompt } from "../lib/browser-driver.mjs"
+import { buildPollScript, isMcpPermissionPrompt, matchGeminiWebMode } from "../lib/browser-driver.mjs"
 import { verifiedResults } from "../lib/dot-session.mjs"
 import { readProjectFile, reviewEdit } from "../lib/dot-files.mjs"
 
@@ -982,4 +982,25 @@ test("Direct DOM compacts huge Antigravity system/tool prompts while preserving 
     },
   })
   assert.equal(sysOnlyOpts.isNewConversation, true)
+})
+
+test("Model IDs map to Gemini Web mode tiers and are forwarded to driver.runPrompt", async () => {
+  assert.equal(matchGeminiWebMode("gemini-web-auto"), null)
+  assert.equal(matchGeminiWebMode("gemini-4-hydrogen")?.key, "fast")
+  assert.equal(matchGeminiWebMode("gemini-3.6-flash")?.key, "fast")
+  assert.equal(matchGeminiWebMode("gemini-4-neon")?.key, "pro")
+  assert.equal(matchGeminiWebMode("gemini-4-carbon")?.key, "ultra")
+
+  let seenModel
+  const parsed = parseChatRequest({
+    model: "gemini-mcp-bridge/gemini-4-carbon",
+    messages: [{ role: "user", content: "hi" }],
+  })
+  await executeProtocolRequest(parsed, {
+    async runPrompt(_prompt, opts) {
+      seenModel = opts.model
+      return { text: "OK" }
+    },
+  })
+  assert.equal(seenModel, "gemini-4-carbon")
 })
