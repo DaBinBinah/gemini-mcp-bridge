@@ -3,11 +3,13 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
+import vm from "node:vm"
 
 import * as pluginEntry from "../index.mjs"
 import * as opencodeEntry from "../opencode.mjs"
 import { PROVIDER_ID } from "../lib/constants.mjs"
 import { StateStore } from "../lib/store.mjs"
+import { findCloudflared, TunnelManager } from "../lib/tunnel.mjs"
 import { SandboxedMcpServer } from "../lib/mcp-server.mjs"
 import { ToolCallStreamSplitter, extractToolCallsFromText } from "../lib/tool-bridge.mjs"
 import {
@@ -199,6 +201,77 @@ test("MCP approval only clicks once for the current task, never for normal chat"
 function makeTempDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), "gwb-test-"))
 }
+
+test("cloudflared discovery falls back to Apple Silicon Homebrew without a shell PATH", () => {
+  const brew = "/opt/homebrew/bin/cloudflared"
+  assert.equal(findCloudflared((bin) => ({ status: bin === brew ? 0 : 1 })), brew)
+})
+
+test("Quick Tunnel needs an address, clears stale URLs and stops a timed-out process", { skip: process.platform === "win32" }, async () => {
+  const dir = makeTempDir()
+  const previous = process.env.CLOUDFLARED_BIN
+  const bin = path.join(dir, "cloudflared")
+  const tunnel = new TunnelManager({ store: new StateStore(dir), mcpPort: 14329 })
+  const fake = (script) => fs.writeFileSync(bin, `#!/bin/sh\n[ "$1" = "--version" ] && exit 0\n${script}\n`, { mode: 0o700 })
+  try {
+    process.env.CLOUDFLARED_BIN = bin
+    fake("exec sleep 10")
+    const pending = tunnel._spawnQuickTunnel(100)
+    assert.equal(tunnel.getStatus().running, false)
+    const failed = await pending
+    assert.equal(failed.running, false)
+    assert.match(failed.error, /timed out|超时/i)
+    assert.equal(tunnel.child, null)
+    fake("echo https://test-only.trycloudflare.com >&2; exec sleep 10")
+    const ready = await tunnel.start()
+    assert.equal(ready.running, true)
+    assert.ok(ready.mcpUrl.startsWith("https://test-only.trycloudflare.com/mcp/"))
+    const exited = new Promise((resolve) => tunnel.child.once("exit", resolve))
+    tunnel.child.kill()
+    await exited
+    assert.equal(tunnel.getStatus().mcpUrl, "")
+    assert.equal(tunnel.getStatus().running, false)
+  } finally {
+    tunnel.stop()
+    if (previous === undefined) delete process.env.CLOUDFLARED_BIN
+    else process.env.CLOUDFLARED_BIN = previous
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test("console only reports tunnel success after the API and status confirm it", async () => {
+  const html = fs.readFileSync(new URL("../ui/index.html", import.meta.url), "utf8")
+  const handler = html.slice(html.indexOf('document.getElementById("btnTunnelToggle").onclick'), html.indexOf('document.getElementById("btnLinkMcp").onclick'))
+  const ready = { running: true, mcpUrl: "https://example.test/mcp/test" }
+  const failed = { running: false, error: "未找到 cloudflared" }
+  const stopped = { running: false }
+  for (const [ok, tunnel, refreshed, expected, initial = stopped] of [
+    [false, failed, failed, /未找到 cloudflared/],
+    [true, ready, failed, /未找到 cloudflared/],
+    [true, ready, ready, /隧道已启动/],
+    [true, { running: true }, { running: true }, /失败/],
+    [null, null, null, /无法连接/],
+    [true, stopped, stopped, /隧道已停止/, ready],
+    [true, stopped, ready, /停止隧道失败/, ready],
+  ]) {
+    const button = {}
+    const currentState = { tunnel: initial }
+    const messages = []
+    vm.runInNewContext(handler, {
+      document: { getElementById: () => button },
+      currentState,
+      toast: (message) => messages.push(message),
+      api: async () => {
+        if (ok === null) throw new Error("offline")
+        return { ok, tunnel }
+      },
+      loadStatus: async () => (currentState.tunnel = refreshed),
+    })
+    await button.onclick()
+    assert.match(messages.at(-1), expected)
+    assert.equal(button.disabled, false)
+  }
+})
 
 test("1. Export contract: index.mjs and opencode.mjs export ONLY plugin functions", () => {
   const keys = Object.keys(pluginEntry)

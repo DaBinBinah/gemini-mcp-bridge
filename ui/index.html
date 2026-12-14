@@ -654,6 +654,7 @@
     const t = data.tunnel || {};
     const tDot = document.getElementById("tunnelDot");
     const tBtn = document.getElementById("btnTunnelToggle");
+    tBtn.style.display = t.mode === "custom" ? "none" : "";
     if (t.running && t.mcpUrl) {
       tDot.className = "dot ok";
       document.getElementById("mcpUrlText").textContent = t.mcpUrl;
@@ -689,6 +690,7 @@
     document.getElementById("logs").textContent = logs.length
       ? logs.slice(0, 20).map((l) => `[${new Date(l.ts || l.at || Date.now()).toLocaleTimeString()}] ${String(l.type || l.level || "info").toUpperCase()} ${l.message || ""}`).join("\n")
       : "暂无记录";
+    return t;
   }
 
   // Segmented controls
@@ -760,11 +762,25 @@
     toast("已在 Chrome 打开 Gemini");
   };
   document.getElementById("btnTunnelToggle").onclick = async () => {
+    const button = document.getElementById("btnTunnelToggle");
+    if (button.disabled) return;
+    button.disabled = true;
     const running = Boolean(currentState?.tunnel?.running);
     toast(running ? "正在停止隧道…" : "正在启动 Cloudflare Quick Tunnel…");
-    await api(running ? "/api/ui/tunnel/stop" : "/api/ui/tunnel/start", { method: "POST", body: "{}" });
-    await loadStatus();
-    toast(running ? "隧道已停止" : "隧道已启动");
+    try {
+      const result = await api(running ? "/api/ui/tunnel/stop" : "/api/ui/tunnel/start", { method: "POST", body: "{}" });
+      const status = await loadStatus();
+      const confirmed = (t) => running ? t?.running === false : t?.running && t.mcpUrl;
+      if (!result.ok || !confirmed(result.tunnel) || !confirmed(status)) {
+        const reason = result.tunnel?.error || status?.error || result.error?.message || "请刷新插件页面后重试";
+        return toast(`${running ? "停止" : "启动"}隧道失败：${reason}`);
+      }
+      toast(running ? "隧道已停止" : "隧道已启动");
+    } catch {
+      toast("无法连接插件服务，请重新打开插件页面");
+    } finally {
+      button.disabled = false;
+    }
   };
   document.getElementById("btnLinkMcp").onclick = async () => {
     const mcpUrl = currentState?.tunnel?.mcpUrl || "";
