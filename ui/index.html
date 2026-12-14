@@ -620,7 +620,13 @@
     if (prev && all.includes(prev)) sel.value = prev;
   }
 
-  async function loadStatus() {
+  function syncAddress(id, value, reset) {
+    const field = document.getElementById(id);
+    if (reset || field.value === field.defaultValue) field.value = value;
+    field.defaultValue = value;
+  }
+
+  async function loadStatus(resetAddresses = false) {
     const data = await api("/api/ui/status");
     if (!data.ok) return;
     currentState = data;
@@ -678,8 +684,8 @@
     document.getElementById("modeDesc").textContent = MODE_DESC[draft.bridgeMode] || MODE_DESC.auto;
     renderSeg("segTools", draft.toolBridge);
     renderSeg("segApprove", draft.autoApproveTools);
-    document.getElementById("setCdpUrl").value = draft.cdpUrl;
-    document.getElementById("setCustomMcp").value = draft.customMcpBaseUrl;
+    syncAddress("setCdpUrl", draft.cdpUrl, resetAddresses);
+    syncAddress("setCustomMcp", draft.customMcpBaseUrl, resetAddresses);
 
     if (selectedModels.size === 0 && Array.isArray(data.models)) {
       for (const m of data.models) selectedModels.add(m.id);
@@ -847,7 +853,7 @@
   };
 
   document.getElementById("btnSave").onclick = async () => {
-    await api("/api/ui/settings", {
+    const result = await api("/api/ui/settings", {
       method: "POST",
       body: JSON.stringify({
         bridgeMode: draft.bridgeMode,
@@ -857,7 +863,8 @@
         toolBridge: draft.toolBridge,
       }),
     });
-    await loadStatus();
+    if (!result.ok) return toast("设置保存失败");
+    await loadStatus(true);
     toast("设置已保存");
   };
   document.getElementById("btnRefresh").onclick = async () => {
@@ -865,7 +872,7 @@
     toast("状态已刷新");
   };
   document.getElementById("btnReset").onclick = async () => {
-    await loadStatus();
+    await loadStatus(true);
     toast("已还原为当前配置");
   };
   document.getElementById("btnCopyJson").onclick = async () => {
