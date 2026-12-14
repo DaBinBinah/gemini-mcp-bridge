@@ -465,6 +465,11 @@ test("Gemini gateway: discovery, authenticated unary and SSE inference, tools an
       tools: [{ functionDeclarations: [{ name: "read", parametersJsonSchema: { type: "object", properties: { file: { type: "string" } } } }, { name: "write" }] }],
       toolConfig: { functionCallingConfig: { mode: "ANY", allowedFunctionNames: ["read"] } },
     }
+    assert.equal((await post(path, { ...withTools, tools: [] })).status, 400)
+    assert.equal((await post(path, withTools)).status, 502)
+    const missing = await stream(streamPath, withTools)
+    assert.equal(missing.length, 1)
+    assert.equal(missing[0].error.code, 502)
     reply = '<client_tool_call id="c1" name="read">{"file":"a"}</client_tool_call>'
     const call = await (await post(path, withTools)).json()
     assert.deepEqual(call.candidates[0].content.parts[0].functionCall, functionCall)
