@@ -862,7 +862,8 @@ test("Simple onboarding defaults to Direct DOM, hides MCP in advanced, caps UI t
     assert.ok(html.indexOf('id="btnTunnelToggle"') > advIdx)
 
     assert.equal(isMcpPermissionPrompt("Gemini Web Bridge Mcp\nLet Gemini use read inbox?\nDon't allow Allow once Always allow"), true)
-    assert.equal(isMcpPermissionPrompt("允许一次 始终允许"), true)
+    assert.equal(isMcpPermissionPrompt("允许 Gemini 使用工具？ 允许一次 始终允许"), true)
+    assert.equal(isMcpPermissionPrompt("Use Allow once for a single run and Always allow to skip future prompts."), false)
     assert.equal(isMcpPermissionPrompt("OK"), false)
   } finally {
     await svc.stop()
