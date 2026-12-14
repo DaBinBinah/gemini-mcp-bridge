@@ -424,6 +424,17 @@ test("Gemini matches parallel same-name responses by explicit ID or call order",
   assert.equal(new Set(ids).size, 3)
   assert.equal(ids[1], "known")
   assert.deepEqual(turns.slice(1).map(t => t.text.match(/id="([^"]+)"/)[1]), [ids[1], ids[0], ids[2]])
+
+  const mixed = parseGenaiRequest({ contents: [
+    { role: "model", parts: [call("a", "first"), call("b", "second")] },
+    { role: "user", parts: [result("B"), result("A", "first")] },
+    { role: "model", parts: [call("c", "first"), call("d")] },
+    { role: "user", parts: [result("D")] },
+    { role: "user", parts: [result("C", "first")] },
+  ] }, "gemini-web-auto").turns
+  const generated = extractToolCallsFromText(mixed[3].text).toolCalls[1].id
+  assert.deepEqual(mixed.filter(t => t.role === "tool").map(t => t.text.match(/id="([^"]+)"/)[1]),
+    ["second", "first", generated, "first"])
 })
 
 test("Gemini gateway: discovery, authenticated unary and SSE inference, tools and errors", async () => {
