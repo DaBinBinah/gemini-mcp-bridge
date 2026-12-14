@@ -620,7 +620,13 @@
     if (prev && all.includes(prev)) sel.value = prev;
   }
 
-  async function loadStatus() {
+  function syncAddress(id, value, reset) {
+    const field = document.getElementById(id);
+    if (reset || field.value === field.defaultValue) field.value = value;
+    field.defaultValue = value;
+  }
+
+  async function loadStatus(resetAddresses = false) {
     const data = await api("/api/ui/status");
     if (!data.ok) return;
     currentState = data;
@@ -654,6 +660,7 @@
     const t = data.tunnel || {};
     const tDot = document.getElementById("tunnelDot");
     const tBtn = document.getElementById("btnTunnelToggle");
+    tBtn.style.display = t.mode === "custom" ? "none" : "";
     if (t.running && t.mcpUrl) {
       tDot.className = "dot ok";
       document.getElementById("mcpUrlText").textContent = t.mcpUrl;
@@ -677,8 +684,8 @@
     document.getElementById("modeDesc").textContent = MODE_DESC[draft.bridgeMode] || MODE_DESC.auto;
     renderSeg("segTools", draft.toolBridge);
     renderSeg("segApprove", draft.autoApproveTools);
-    document.getElementById("setCdpUrl").value = draft.cdpUrl;
-    document.getElementById("setCustomMcp").value = draft.customMcpBaseUrl;
+    syncAddress("setCdpUrl", draft.cdpUrl, resetAddresses);
+    syncAddress("setCustomMcp", draft.customMcpBaseUrl, resetAddresses);
 
     if (selectedModels.size === 0 && Array.isArray(data.models)) {
       for (const m of data.models) selectedModels.add(m.id);
@@ -689,6 +696,7 @@
     document.getElementById("logs").textContent = logs.length
       ? logs.slice(0, 20).map((l) => `[${new Date(l.ts || l.at || Date.now()).toLocaleTimeString()}] ${String(l.type || l.level || "info").toUpperCase()} ${l.message || ""}`).join("\n")
       : "暂无记录";
+    return t;
   }
 
   // Segmented controls
@@ -760,11 +768,26 @@
     toast("已在 Chrome 打开 Gemini");
   };
   document.getElementById("btnTunnelToggle").onclick = async () => {
+    const button = document.getElementById("btnTunnelToggle");
+    if (button.disabled) return;
+    button.disabled = true;
     const running = Boolean(currentState?.tunnel?.running);
     toast(running ? "正在停止隧道…" : "正在启动 Cloudflare Quick Tunnel…");
-    await api(running ? "/api/ui/tunnel/stop" : "/api/ui/tunnel/start", { method: "POST", body: "{}" });
-    await loadStatus();
-    toast(running ? "隧道已停止" : "隧道已启动");
+    try {
+      const result = await api(running ? "/api/ui/tunnel/stop" : "/api/ui/tunnel/start", { method: "POST", body: "{}" });
+      const status = await loadStatus();
+      if (status?.mode === "custom") return toast("已切换到自定义 MCP 地址");
+      const confirmed = (t) => running ? t?.running === false : t?.mode === "quick" && t.running && t.mcpUrl;
+      if (!result.ok || !confirmed(result.tunnel) || !confirmed(status)) {
+        const reason = result.tunnel?.error || status?.error || result.error?.message || "请刷新插件页面后重试";
+        return toast(`${running ? "停止" : "启动"}隧道失败：${reason}`);
+      }
+      toast(running ? "隧道已停止" : "隧道已启动");
+    } catch {
+      toast("无法连接插件服务，请重新打开插件页面");
+    } finally {
+      button.disabled = false;
+    }
   };
   document.getElementById("btnLinkMcp").onclick = async () => {
     const mcpUrl = currentState?.tunnel?.mcpUrl || "";
@@ -830,7 +853,7 @@
   };
 
   document.getElementById("btnSave").onclick = async () => {
-    await api("/api/ui/settings", {
+    const result = await api("/api/ui/settings", {
       method: "POST",
       body: JSON.stringify({
         bridgeMode: draft.bridgeMode,
@@ -840,7 +863,8 @@
         toolBridge: draft.toolBridge,
       }),
     });
-    await loadStatus();
+    if (!result.ok) return toast(result.error || "设置保存失败");
+    await loadStatus(true);
     toast("设置已保存");
   };
   document.getElementById("btnRefresh").onclick = async () => {
@@ -848,7 +872,7 @@
     toast("状态已刷新");
   };
   document.getElementById("btnReset").onclick = async () => {
-    await loadStatus();
+    await loadStatus(true);
     toast("已还原为当前配置");
   };
   document.getElementById("btnCopyJson").onclick = async () => {
