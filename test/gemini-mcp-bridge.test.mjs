@@ -968,4 +968,18 @@ test("Direct DOM compacts huge Antigravity system/tool prompts while preserving 
     },
   })
   assert.equal(toolTurnOpts.isNewConversation, false)
+
+  // System-only Chat Completions request IS a new conversation
+  let sysOnlyOpts
+  const sysOnly = parseChatRequest({
+    model: "gemini-web-auto",
+    messages: [{ role: "system", content: "Reply with OK" }],
+  })
+  await executeProtocolRequest(sysOnly, {
+    async runPrompt(_prompt, opts) {
+      sysOnlyOpts = opts
+      return { text: "OK" }
+    },
+  })
+  assert.equal(sysOnlyOpts.isNewConversation, true)
 })
