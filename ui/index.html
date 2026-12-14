@@ -220,6 +220,7 @@
   .seg {
     display: inline-flex; background: var(--track); padding: 2px; border-radius: 8px; gap: 2px;
   }
+  #segProto { flex-wrap: wrap; }
   .seg button {
     border: none; background: transparent; color: var(--text-secondary);
     padding: 5px 10px; border-radius: 6px; font: 12px/1.2 var(--font-sans); font-weight: 500;
@@ -389,7 +390,7 @@
               <button data-val="false">关闭</button>
             </div>
           </div>
-          <div class="pref-desc">将 OpenAI / Anthropic 工具调用映射为 Agent 兼容格式。</div>
+          <div class="pref-desc">将 Gemini / OpenAI / Anthropic 工具调用映射为 Agent 兼容格式。</div>
         </div>
 
         <div class="pref-row">
@@ -411,16 +412,17 @@
         <div class="pref-row">
           <div class="field-head">
             <span class="field-label">接口地址</span>
-            <span class="field-hint">填到 Cherry Studio / Claude Code / Cursor 等软件</span>
+            <span class="field-hint" id="endpointHint">Antigravity 网关 · genai（不加 /v1）</span>
           </div>
           <div class="copy-input">
-            <span id="endpointUrl">http://127.0.0.1:14328/v1</span>
+            <span id="endpointUrl">http://127.0.0.1:14328</span>
             <button id="btnCopyEndpoint" class="copy-icon" title="复制地址">❐</button>
           </div>
           <div style="margin-top:10px">
             <div id="segProto" class="seg">
+              <button data-proto="genai" class="active">Gemini 原生</button>
               <button data-proto="responses">OpenAI Responses</button>
-              <button data-proto="openai" class="active">OpenAI 兼容</button>
+              <button data-proto="openai">OpenAI 兼容</button>
               <button data-proto="anthropic">Anthropic 兼容</button>
             </div>
           </div>
@@ -529,7 +531,7 @@
   let selectedModels = new Set();
   let customModels = [];
   let modelFilter = "all";
-  let activeProto = "openai";
+  let activeProto = "genai";
 
   const MODE_DESC = {
     auto: "短消息直连页面极速响应，长上下文自动走沙箱 MCP。",
@@ -567,14 +569,17 @@
   }
 
   function updateEndpointDisplay() {
-    const port = currentState?.port || 14328;
+    const port = currentState?.gateway?.port || currentState?.port || 14328;
     const base = `http://127.0.0.1:${port}`;
     const map = {
+      genai: base,
       responses: `${base}/v1/responses`,
       openai: `${base}/v1`,
       anthropic: base,
     };
-    document.getElementById("endpointUrl").textContent = map[activeProto] || `${base}/v1`;
+    document.getElementById("endpointUrl").textContent = map[activeProto] || base;
+    document.getElementById("endpointHint").textContent = activeProto === "genai"
+      ? "Antigravity 网关 · genai（不加 /v1）" : "填到 Cherry Studio / Claude Code / Cursor 等软件";
   }
 
   function renderSeg(id, value) {
@@ -739,14 +744,12 @@
   };
 
   // Actions
-  document.getElementById("addrCopy").onclick = async () => {
-    await navigator.clipboard.writeText(`http://${document.getElementById("addrText").textContent}/v1`);
-    toast("已复制本地网关地址");
-  };
-  document.getElementById("btnCopyEndpoint").onclick = async () => {
+  async function copyEndpoint() {
     await navigator.clipboard.writeText(document.getElementById("endpointUrl").textContent);
     toast("已复制接口地址");
-  };
+  }
+  document.getElementById("addrCopy").onclick = copyEndpoint;
+  document.getElementById("btnCopyEndpoint").onclick = copyEndpoint;
   document.getElementById("btnCopyKey").onclick = async () => {
     await navigator.clipboard.writeText(currentState?.apiKey || "");
     toast("已复制 API Key");
@@ -837,12 +840,13 @@
     const res = await api("/api/ui/test", {
       method: "POST",
       body: JSON.stringify({
+        protocol: activeProto,
         model: document.getElementById("testModel").value,
         prompt: document.getElementById("testPrompt").value,
       }),
     });
     const ms = res.elapsedMs ?? (Date.now() - t0);
-    const replyText = res.text ?? res.data?.choices?.[0]?.message?.content ?? "";
+    const replyText = res.text ?? res.data?.candidates?.[0]?.content?.parts?.[0]?.text ?? res.data?.choices?.[0]?.message?.content ?? "";
     const errText =
       (typeof res.error === "string" ? res.error : res.error?.message) ||
       res.data?.error?.message ||

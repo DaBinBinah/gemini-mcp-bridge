@@ -15,6 +15,7 @@ import { StateStore, maskSecret } from "./lib/store.mjs"
 import { SandboxedMcpServer } from "./lib/mcp-server.mjs"
 import { TunnelManager } from "./lib/tunnel.mjs"
 import { GeminiBrowserDriver } from "./lib/browser-driver.mjs"
+import { GENAI_PATH, genaiError, genaiModels, parseGenaiRequest } from "./lib/genai.mjs"
 import {
   buildModelsListResponse,
   buildProtocolErrorResponse,
@@ -72,7 +73,7 @@ function corsHeaders(req, { port, allowNullOrigin = false } = {}) {
   const lower = String(origin).toLowerCase()
   if (ownOrigins(port).has(lower) || (origin === "null" && allowNullOrigin)) {
     headers["Access-Control-Allow-Origin"] = origin
-    headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type, X-Api-Key, X-UI-Token, Anthropic-Version"
+    headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type, X-Api-Key, X-Goog-Api-Key, X-UI-Token, Anthropic-Version"
     headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
   }
   return headers
@@ -155,7 +156,7 @@ export async function startServer({
     const auth = String(req.headers.authorization || "")
     const bearer = auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : ""
     const xApiKey = String(req.headers["x-api-key"] || "").trim()
-    const token = bearer || xApiKey
+    const token = bearer || xApiKey || String(req.headers["x-goog-api-key"] || "").trim()
     return timingSafeEquals(token, state.apiKey)
   }
 
@@ -284,6 +285,7 @@ export async function startServer({
             version: PACKAGE_VERSION,
             gateway: {
               port: actualPort,
+              genaiBaseUrl: `http://${DEFAULT_LOCAL_HOST}:${actualPort}`,
               openaiBaseUrl: `http://${DEFAULT_LOCAL_HOST}:${actualPort}/v1`,
               anthropicBaseUrl: `http://${DEFAULT_LOCAL_HOST}:${actualPort}`,
               apiKey: state.apiKey,
@@ -390,11 +392,9 @@ export async function startServer({
           const body = JSON.parse((await readReqBody(req)) || "{}")
           const prompt = String(body.prompt || "Reply with exactly: OK").trim()
           const model = String(body.model || DEFAULT_MODELS[0].id)
-          const parsed = parseChatRequest({
-            model,
-            stream: false,
-            messages: [{ role: "user", content: prompt }],
-          })
+          const parsed = body.protocol === "genai"
+            ? parseGenaiRequest({ contents: [{ role: "user", parts: [{ text: prompt }] }] }, model)
+            : parseChatRequest({ model, messages: [{ role: "user", content: prompt }] })
           const started = Date.now()
           const state = store.get()
           const webRes = await executeProtocolRequest(parsed, activeDriver, {
@@ -406,6 +406,7 @@ export async function startServer({
           const elapsedMs = Date.now() - started
           pushLog({
             type: "test",
+            protocol: parsed.protocol,
             model,
             ok: webRes.ok,
             elapsedMs,
@@ -420,7 +421,15 @@ export async function startServer({
       return sendJson(res, 404, { error: "not_found" }, cors)
     }
 
-    // OpenAI / Anthropic API endpoints
+    const genai = GENAI_PATH.exec(pathname)
+    const catalog = pathname === "/v1beta/models" && req.method === "GET"
+    const metric = /^\/v1beta:[a-zA-Z]+$/.test(pathname) && req.method === "POST"
+    if (genai || catalog || metric) {
+      if (!checkApiAuth(req)) return sendJson(res, 401, genaiError(401, "Invalid API key"), cors)
+      if (catalog) return sendJson(res, 200, genaiModels(), cors)
+      if (metric) return sendJson(res, 200, {}, cors)
+    }
+
     if (pathname === "/v1/models" && req.method === "GET") {
       if (!checkApiAuth(req)) {
         return sendJson(res, 401, { error: { message: "Invalid API key", type: "authentication_error" } }, cors)
@@ -430,15 +439,20 @@ export async function startServer({
 
     if (
       req.method === "POST" &&
-      (pathname === "/v1/chat/completions" || pathname === "/v1/responses" || pathname === "/v1/messages")
+      (genai || pathname === "/v1/chat/completions" || pathname === "/v1/responses" || pathname === "/v1/messages")
     ) {
-      if (!checkApiAuth(req)) {
+      if (!genai && !checkApiAuth(req)) {
         return sendJson(res, 401, { error: { message: "Invalid API key", type: "authentication_error" } }, cors)
       }
-      let body
+      let parsed
       try {
-        body = JSON.parse((await readReqBody(req)) || "{}")
+        const body = JSON.parse((await readReqBody(req)) || "{}")
+        if (genai) parsed = parseGenaiRequest(body, decodeURIComponent(genai[1]), genai[2] === "streamGenerateContent")
+        else if (pathname === "/v1/messages") parsed = parseAnthropicRequest(body)
+        else if (pathname === "/v1/responses") parsed = parseResponsesRequest(body)
+        else parsed = parseChatRequest(body)
       } catch {
+        if (genai) return sendJson(res, 400, genaiError(400, "Expected Gemini contents with text or function parts"), cors)
         return sendJson(res, 400, { error: { message: "Invalid JSON body", type: "invalid_request_error" } }, cors)
       }
 
@@ -446,13 +460,6 @@ export async function startServer({
       res.on("close", () => {
         if (!res.writableEnded) ac.abort()
       })
-
-      const parsed =
-        pathname === "/v1/messages"
-          ? parseAnthropicRequest(body)
-          : pathname === "/v1/responses"
-            ? parseResponsesRequest(body)
-            : parseChatRequest(body)
 
       const state = store.get()
       const started = Date.now()
