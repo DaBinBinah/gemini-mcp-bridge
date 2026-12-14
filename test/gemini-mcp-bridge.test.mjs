@@ -239,17 +239,46 @@ test("Quick Tunnel needs an address, clears stale URLs and stops a timed-out pro
   }
 })
 
+test("saving a custom MCP address stops the managed Quick Tunnel", async () => {
+  const dir = makeTempDir()
+  const svc = await startServer({ port: 0, mcpPort: 0, dataDir: dir })
+  try {
+    let signal
+    svc.tunnel.child = { exitCode: null, kill: (s) => { signal = s } }
+    svc.tunnel.publicBaseUrl = "https://test-only.trycloudflare.com"
+    const save = async (customMcpBaseUrl) => {
+      const res = await fetch(`http://127.0.0.1:${svc.port}/api/ui/settings`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-UI-Token": svc.store.uiToken },
+        body: JSON.stringify({ customMcpBaseUrl }),
+      })
+      assert.equal(res.status, 200)
+      return (await res.json()).tunnel.mode
+    }
+    assert.equal(await save("  "), "quick")
+    assert.equal(signal, undefined)
+    assert.equal(await save("https://mcp.example.test"), "custom")
+    assert.equal(signal, "SIGTERM")
+    assert.equal(svc.tunnel.child, null)
+    assert.equal(await save(""), "stopped")
+  } finally {
+    await svc.stop()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test("console only reports tunnel success after the API and status confirm it", async () => {
   const html = fs.readFileSync(new URL("../ui/index.html", import.meta.url), "utf8")
   const handler = html.slice(html.indexOf('document.getElementById("btnTunnelToggle").onclick'), html.indexOf('document.getElementById("btnLinkMcp").onclick'))
-  const ready = { running: true, mcpUrl: "https://example.test/mcp/test" }
+  const ready = { mode: "quick", running: true, mcpUrl: "https://example.test/mcp/test" }
   const failed = { running: false, error: "未找到 cloudflared" }
   const stopped = { running: false }
   for (const [ok, tunnel, refreshed, expected, initial = stopped] of [
     [false, failed, failed, /未找到 cloudflared/],
     [true, ready, failed, /未找到 cloudflared/],
     [true, ready, ready, /隧道已启动/],
-    [true, { running: true }, { running: true }, /失败/],
+    [true, { mode: "quick", running: true }, { mode: "quick", running: true }, /失败/],
+    [true, ready, { ...ready, mode: "custom" }, /自定义 MCP/],
     [null, null, null, /无法连接/],
     [true, stopped, stopped, /隧道已停止/, ready],
     [true, stopped, ready, /停止隧道失败/, ready],

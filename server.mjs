@@ -354,6 +354,7 @@ export async function startServer({
             allowed.timeoutMs = Number(body.timeoutMs)
           }
           const updated = store.update(allowed)
+          if (updated.customMcpBaseUrl) tunnel.stop()
           pushLog({ type: "settings", message: "Updated settings" })
           return sendJson(res, 200, { ok: true, settings: updated, tunnel: tunnel.getStatus() }, cors)
         } catch (err) {

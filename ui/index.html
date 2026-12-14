@@ -770,7 +770,8 @@
     try {
       const result = await api(running ? "/api/ui/tunnel/stop" : "/api/ui/tunnel/start", { method: "POST", body: "{}" });
       const status = await loadStatus();
-      const confirmed = (t) => running ? t?.running === false : t?.running && t.mcpUrl;
+      if (status?.mode === "custom") return toast("已切换到自定义 MCP 地址");
+      const confirmed = (t) => running ? t?.running === false : t?.mode === "quick" && t.running && t.mcpUrl;
       if (!result.ok || !confirmed(result.tunnel) || !confirmed(status)) {
         const reason = result.tunnel?.error || status?.error || result.error?.message || "请刷新插件页面后重试";
         return toast(`${running ? "停止" : "启动"}隧道失败：${reason}`);
