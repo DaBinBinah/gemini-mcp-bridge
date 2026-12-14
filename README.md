@@ -24,7 +24,11 @@ magpie plugin login gemini-mcp-bridge
 
 ## 在 Antigravity 中使用 Gemini 网页版
 
-在 Magpie 打开 **Agent → Antigravity**，选择 **Gemini Web Auto**（`gemini-mcp-bridge/gemini-web-auto`）。保持 Magpie 和 Chrome 运行，重启 Antigravity 即可。不需要开启 MCP 隧道。
+**Gemini 原生直连（开发版）**：在插件控制台「接入其他软件」中默认选中 **Gemini 原生**。按 [Antigravity 网关说明](https://docs.cloud.google.com/gemini/enterprise/docs/ai-developer-tools/deploy-enterprise-gateway) 设置网关地址 `http://127.0.0.1:14328`（不加 `/v1`）、协议 `genai`、模型 `gemini-web-auto`，密钥用控制台的访问密钥，不是 Google API Key。保持插件本地网关与 Chrome 运行，重启 Antigravity。无需开启 MCP 隧道。
+
+**喜鹊自动配置（含 1.1.0）**：在 Magpie 打开 **Agent → Antigravity**，选择 **Gemini Web Auto**（`gemini-mcp-bridge/gemini-web-auto`），重启 Antigravity。[喜鹊会设置 OpenAI 协议](https://usemagpie.ai/docs/zh/antigravity)，不用再手动配置直连。控制台的协议选项不会改写喜鹊或 Antigravity 的设置。
+
+原生接口支持模型列表、文本对话、SSE 流式回复和函数调用，不是完整的 Gemini API。实际模型以 Gemini 网页当前选择为准，不支持上传附件或控制采样参数。
 
 默认 Agent 的工具说明过长时，网页可能截断请求。把 [web-editor 示例](https://github.com/DaBinBinah/gemini-mcp-bridge/blob/v1.1.0/examples/web-editor/agent.md) 放在项目的 `.agents/agents/web-editor/agent.md`，在 Antigravity 中选择 `web-editor`。该示例只开放查看和修改文件，关闭命令执行；项目内容可能发送至 Google。建议先在样例项目中试用。
 
@@ -54,7 +58,7 @@ npx --package=gemini-mcp-bridge@1.1.0 gemini-dot --edit src/calc.js '将 double 
 ## 与 `@magpie-community/opencode-gemini-web-auth`（`gemini-web`）的区别
 
 - **登录和对话**：通过 Chromium CDP（默认端口 `29229`）操作真实 Chrome 标签页，不提取或重放 Google Cookie，不调用私有 `StreamGenerate` 接口。对话可在 Gemini 网页历史中查看。
-- **本地网关和控制台**：支持 OpenAI Chat Completions、Responses 和 Anthropic Messages 接口，支持流式回复和工具调用。
+- **本地网关和控制台**：支持 Gemini 原生 `generateContent` / `streamGenerateContent`、OpenAI Chat Completions、Responses 和 Anthropic Messages 接口。
 - **可选 MCP**：沙箱服务（`127.0.0.1:14329`）只提供 `read_inbox` 和 `write_outbox`，不能执行 Shell 命令。启用自动确认后，只对显示本次任务标识的收发工具点击「允许一次」。
 
 ## 安全

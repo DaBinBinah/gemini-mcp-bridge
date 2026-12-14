@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
+import vm from "node:vm"
 
 import * as pluginEntry from "../index.mjs"
 import * as opencodeEntry from "../opencode.mjs"
@@ -383,6 +384,106 @@ test("5. Protocol translator: OpenAI Chat, Responses, Anthropic (stream + non-st
   )
   const respJson = await respRes.json()
   assert.equal(respJson.output.find((o) => o.type === "function_call").name, "get_weather")
+})
+
+test("Console defaults to Gemini first and uses the correct gateway address for every protocol", () => {
+  const html = fs.readFileSync(new URL("../ui/index.html", import.meta.url), "utf8")
+  assert.match(html, /id="segProto"[^>]*>\s*<button data-proto="genai" class="active">Gemini 原生/)
+  const fields = { endpointUrl: {}, endpointHint: {} }
+  const context = vm.createContext({
+    currentState: { gateway: { port: 54320 } },
+    document: { getElementById: id => fields[id] },
+  })
+  const init = html.match(/let activeProto = [^;]+;/)[0]
+  const render = html.match(/function updateEndpointDisplay\(\) \{[\s\S]*?\n  \}/)[0]
+  vm.runInContext(`${init}\n${render}\nupdateEndpointDisplay()`, context)
+  assert.equal(fields.endpointUrl.textContent, "http://127.0.0.1:54320")
+  assert.match(fields.endpointHint.textContent, /genai/)
+  for (const [protocol, suffix] of Object.entries({ openai: "/v1", responses: "/v1/responses", anthropic: "", genai: "" })) {
+    vm.runInContext(`activeProto = "${protocol}"; updateEndpointDisplay()`, context)
+    assert.equal(fields.endpointUrl.textContent, `http://127.0.0.1:54320${suffix}`)
+  }
+})
+
+test("Gemini gateway: discovery, authenticated unary and SSE inference, tools and errors", async () => {
+  const dir = makeTempDir()
+  const prompts = []
+  let reply = "Hello"
+  const driver = {
+    async runPrompt(prompt, { onDelta }) {
+      prompts.push(prompt)
+      if (reply === null) throw new Error("offline")
+      onDelta?.(reply.slice(0, 4))
+      onDelta?.(reply.slice(4))
+      return { text: reply }
+    },
+  }
+  const svc = await startServer({ port: 0, mcpPort: 0, dataDir: dir, driver })
+  try {
+    const base = `http://127.0.0.1:${svc.port}`
+    const key = svc.store.get().apiKey
+    const auth = { Authorization: `Bearer ${key}` }
+    const models = "/v1beta/models"
+    const model = "gemini-web-auto"
+    const path = `${models}/${model}:generateContent`
+    const streamPath = `/v1beta1/projects/p/locations/global/publishers/google/models/${model}:streamGenerateContent?alt=sse`
+    const body = { contents: [{ role: "user", parts: [{ text: "Hi" }] }] }
+    const post = (route, input, headers = auth) => fetch(base + route, {
+      method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(input),
+    })
+    assert.equal((await fetch(base + models)).status, 401)
+    assert.equal((await post(path, body, {})).status, 401)
+    assert.equal((await post(streamPath, body, { Authorization: "Bearer wrong" })).status, 401)
+    const catalog = await (await fetch(base + models, { headers: auth })).json()
+    assert.equal(catalog.models[0].name, `models/${model}`)
+    assert.equal((await post(path, {})).status, 400)
+    assert.equal((await post(path, null)).status, 400)
+    assert.equal((await post(path, { contents: [{ parts: [{ inlineData: {} }] }] })).status, 400)
+    assert.equal((await post("/v1beta:recordCodeAssistMetrics", {})).status, 200)
+    assert.deepEqual(prompts, [])
+
+    const result = await (await post(path, body, { "x-goog-api-key": key })).json()
+    assert.equal(prompts[0], "Hi")
+    assert.equal(result.candidates[0].content.parts[0].text, reply)
+    assert.equal(result.candidates[0].finishReason, "STOP")
+    assert.equal(result.modelVersion, model)
+    assert.ok(result.usageMetadata.totalTokenCount > 0)
+    const probe = await post("/api/ui/test", { protocol: "genai", prompt: "probe" }, { "X-UI-Token": svc.store.uiToken })
+    assert.equal((await probe.json()).data.candidates[0].content.parts[0].text, reply)
+    assert.equal(prompts.at(-1), "probe")
+    const stream = async (route, input) => {
+      const res = await post(route, input)
+      assert.match(res.headers.get("content-type"), /event-stream/)
+      return (await res.text()).split("\n").filter(line => line.startsWith("data:")).map(line => JSON.parse(line.slice(5)))
+    }
+    const sse = await stream(streamPath, body)
+    assert.equal(sse.flatMap(chunk => chunk.candidates[0].content.parts).map(part => part.text).join(""), reply)
+    assert.equal(sse.at(-1).candidates[0].finishReason, "STOP")
+    const functionCall = { id: "c1", name: "read", args: { file: "a" } }
+    const withTools = {
+      ...body, systemInstruction: { parts: [{ text: "system rule" }] },
+      tools: [{ functionDeclarations: [{ name: "read", parametersJsonSchema: { type: "object", properties: { file: { type: "string" } } } }, { name: "write" }] }],
+      toolConfig: { functionCallingConfig: { mode: "ANY", allowedFunctionNames: ["read"] } },
+    }
+    reply = '<client_tool_call id="c1" name="read">{"file":"a"}</client_tool_call>'
+    const call = await (await post(path, withTools)).json()
+    assert.deepEqual(call.candidates[0].content.parts[0].functionCall, functionCall)
+    assert.match(prompts.at(-1), /system rule/)
+    assert.match(prompts.at(-1), /"file":/)
+    assert.doesNotMatch(prompts.at(-1), /"write"/)
+    const chunks = await stream(path.replace(":generateContent", ":streamGenerateContent?alt=sse"), withTools)
+    assert.deepEqual(chunks[0].candidates[0].content.parts[0].functionCall, functionCall)
+    reply = "done"
+    await post(path, { ...body, contents: [...body.contents, call.candidates[0].content,
+      { role: "user", parts: [{ functionResponse: { id: "c1", name: "read", response: { result: "abc" } } }] }] })
+    assert.match(prompts.at(-1), /Assistant[\s\S]*client_tool_call id="c1"[\s\S]*Tool Result[\s\S]*abc/)
+    reply = null
+    assert.equal((await (await post(path, body)).json()).error.code, 502)
+    assert.equal((await stream(streamPath, body))[0].error.message, "offline")
+  } finally {
+    await svc.stop()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test("6. Local gateway security (Host, Origin, Content-Type, API key, non-loopback refusal)", async () => {
