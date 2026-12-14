@@ -345,7 +345,7 @@ export async function startServer({
           const allowed = {}
           if (typeof body.cdpUrl === "string") allowed.cdpUrl = body.cdpUrl.trim()
           if (typeof body.geminiUrl === "string") allowed.geminiUrl = body.geminiUrl.trim()
-          if (typeof body.customMcpBaseUrl === "string") {
+          if (typeof body.customMcpBaseUrl === "string" && body.customMcpBaseUrl.trim() !== store.get().customMcpBaseUrl) {
             const address = body.customMcpBaseUrl.trim()
             if (address && (!/^https:\/\/[^/\s\\]/i.test(address) || !URL.canParse(address) || address.includes("#"))) {
               return sendJson(res, 400, { ok: false, error: "请填写完整的 HTTPS 地址，例如 https://mcp.example.com" }, cors)

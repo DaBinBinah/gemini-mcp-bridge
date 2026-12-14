@@ -267,6 +267,16 @@ test("saving a custom MCP address stops the managed Quick Tunnel", async () => {
     assert.equal(signal, "SIGTERM")
     assert.equal(svc.tunnel.child, null)
     assert.equal(await save(""), "stopped")
+
+    svc.store.update({ customMcpBaseUrl: "mcp.example.test" })
+    const res = await fetch(`http://127.0.0.1:${svc.port}/api/ui/settings`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-UI-Token": svc.store.uiToken },
+      body: JSON.stringify({ customMcpBaseUrl: "mcp.example.test", cdpUrl: "http://localhost:29230" }),
+    })
+    assert.equal(res.status, 200)
+    assert.equal(svc.store.get().cdpUrl, "http://localhost:29230")
+    assert.equal(await save(""), "stopped")
   } finally {
     await svc.stop()
     fs.rmSync(dir, { recursive: true, force: true })
