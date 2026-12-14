@@ -222,7 +222,7 @@ test("Quick Tunnel needs an address, clears stale URLs and stops a timed-out pro
     assert.equal(failed.running, false)
     assert.match(failed.error, /timed out|超时/i)
     assert.equal(tunnel.child, null)
-    fake("echo https://test-only.trycloudflare.com >&2; exec sleep 10")
+    fake(`printf 'https://test-only.trycloudflare.com\\n${"x".repeat(800)}\\n' >&2; exec sleep 10`)
     const ready = await tunnel.start()
     assert.equal(ready.running, true)
     assert.ok(ready.mcpUrl.startsWith("https://test-only.trycloudflare.com/mcp/"))
