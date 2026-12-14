@@ -916,6 +916,12 @@ test("Direct DOM compacts huge Antigravity system/tool prompts while preserving 
         properties: {
           path: { type: "string", description: "Very long parameter description ".repeat(20) },
           mode: { type: "string", enum: ["read", "write"], description: "Another long description ".repeat(20) },
+          edits: {
+            type: "array",
+            description: "Nested edits ".repeat(15),
+            items: { type: "object", properties: { line: { type: "integer", description: "Line number ".repeat(10) } }, required: ["line"] },
+          },
+          target: { anyOf: [{ type: "string" }, { $ref: "#/$defs/Target" }] },
         },
         required: ["path"],
       },
@@ -946,4 +952,20 @@ test("Direct DOM compacts huge Antigravity system/tool prompts while preserving 
   assert.equal(seenOpts.isNewConversation, true)
   assert.ok(seenOpts.domPromptText.length <= 12_000)
   assert.ok(seenOpts.domPromptText.includes("[User]\n你好"))
+  assert.ok(seenOpts.domPromptText.includes('"items":{"type":"object"'))
+  assert.ok(seenOpts.domPromptText.includes('"$ref":"#/$defs/Target"'))
+
+  // A lone tool-result turn (e.g. Responses continuation) must NOT reset the conversation
+  let toolTurnOpts
+  const toolOnly = parseResponsesRequest({
+    model: "gemini-web-auto",
+    input: [{ type: "function_call_output", call_id: "call_1", output: "done" }],
+  })
+  await executeProtocolRequest(toolOnly, {
+    async runPrompt(_prompt, opts) {
+      toolTurnOpts = opts
+      return { text: "OK" }
+    },
+  })
+  assert.equal(toolTurnOpts.isNewConversation, false)
 })
