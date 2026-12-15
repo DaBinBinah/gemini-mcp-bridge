@@ -450,6 +450,19 @@ test("4. ToolCallStreamSplitter handles split opening tags and plain '<' cleanly
   const extracted = extractToolCallsFromText('Hi <client_tool_call id="c2" name="ping">{"x":1}</client_tool_call>')
   assert.equal(extracted.text, "Hi")
   assert.equal(extracted.toolCalls[0].name, "ping")
+
+  const windowsPath = "c:\\Users\\Administrator\\gemini-win-test\\sample.js"
+  const invalidWindowsJson = '{"Path":"' + windowsPath + '"}'
+  const windowsSplitter = new ToolCallStreamSplitter()
+  const windowsEvents = [
+    ...windowsSplitter.push(`<client_tool_call id="win" name="read_file">${invalidWindowsJson}</client_tool_call>`),
+    ...windowsSplitter.flush(),
+  ]
+  const windowsCall = windowsEvents.find((e) => e.type === "tool_call")?.toolCall
+  assert.deepEqual(JSON.parse(windowsCall.arguments), { Path: windowsPath })
+
+  const validEscape = extractToolCallsFromText('<client_tool_call id="esc" name="ping">{"text":"line\\nbreak"}</client_tool_call>')
+  assert.equal(JSON.parse(validEscape.toolCalls[0].arguments).text, "line\nbreak")
 })
 
 test("5. Protocol translator: OpenAI Chat, Responses, Anthropic (stream + non-stream + tool calls)", async () => {
