@@ -1017,3 +1017,36 @@ test("Model IDs map to Gemini Web mode tiers and are forwarded to driver.runProm
   })
   assert.equal(seenModel, "gemini-4-carbon")
 })
+
+test("Poll script reads replies from the redesigned Gemini Web UI and ignores the thinking card", () => {
+  const poll = (nodes) => {
+    const document = {
+      head: { appendChild() {} },
+      createElement: () => ({ remove() {} }),
+      querySelector: () => null,
+      querySelectorAll: (sel) => nodes[sel] || [],
+    }
+    return new Function("document", `return ${buildPollScript()}`)(document)
+  }
+  const turn = (status, text) => ({
+    getAttribute: (name) => (name === "data-turn-status" ? status : null),
+    querySelector: (sel) => (sel === "[data-model-response-turn-id]" && text != null ? { innerText: text } : null),
+  })
+  const redesigned = '[data-test-id="model-response"]'
+
+  const thinking = poll({ [redesigned]: [turn("settled", "old reply"), turn("streaming", null)] })
+  assert.equal(thinking.responseCount, 2)
+  assert.equal(thinking.generating, true)
+  assert.equal(thinking.latestText, "")
+
+  const settled = poll({ [redesigned]: [turn("settled", "old reply"), turn("settled", " OK\n")] })
+  assert.equal(settled.responseCount, 2)
+  assert.equal(settled.generating, false)
+  assert.equal(settled.latestText, "OK")
+
+  const legacy = poll({
+    "model-response .markdown, model-response message-content, .model-response-text, message-content": [{ innerText: "legacy" }],
+  })
+  assert.equal(legacy.responseCount, 1)
+  assert.equal(legacy.latestText, "legacy")
+})
