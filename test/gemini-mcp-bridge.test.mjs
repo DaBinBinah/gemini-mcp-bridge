@@ -9,7 +9,7 @@ import * as pluginEntry from "../index.mjs"
 import * as opencodeEntry from "../opencode.mjs"
 import { PROVIDER_ID } from "../lib/constants.mjs"
 import { StateStore } from "../lib/store.mjs"
-import { findCloudflared, TunnelManager } from "../lib/tunnel.mjs"
+import { buildTunnelArgs, buildTunnelEnv, findCloudflared, TunnelManager } from "../lib/tunnel.mjs"
 import { SandboxedMcpServer } from "../lib/mcp-server.mjs"
 import { ToolCallStreamSplitter, extractToolCallsFromText } from "../lib/tool-bridge.mjs"
 import {
@@ -21,7 +21,7 @@ import {
 } from "../lib/translator.mjs"
 import { startServer } from "../server.mjs"
 import { parseGenaiRequest } from "../lib/genai.mjs"
-import { buildPollScript, isMcpPermissionPrompt, matchGeminiWebMode } from "../lib/browser-driver.mjs"
+import { buildPollScript, buildSubmitScript, isMcpPermissionPrompt, matchGeminiWebMode } from "../lib/browser-driver.mjs"
 import { verifiedResults } from "../lib/dot-session.mjs"
 import { readProjectFile, reviewEdit } from "../lib/dot-files.mjs"
 
@@ -1016,4 +1016,69 @@ test("Model IDs map to Gemini Web mode tiers and are forwarded to driver.runProm
     },
   })
   assert.equal(seenModel, "gemini-4-carbon")
+})
+
+test("Tunnel strips proxy env vars & uses HTTP/2; submit script ignores feedback buttons; /api/ui/doctor reports checks", async () => {
+  const cleanEnv = buildTunnelEnv({
+    PATH: "/usr/bin",
+    HTTP_PROXY: "http://127.0.0.1:7890",
+    HTTPS_PROXY: "http://127.0.0.1:7890",
+    ALL_PROXY: "socks5://127.0.0.1:7890",
+    http_proxy: "http://127.0.0.1:7890",
+    https_proxy: "http://127.0.0.1:7890",
+    all_proxy: "socks5://127.0.0.1:7890",
+    Https_Proxy: "http://127.0.0.1:7890",
+    CUSTOM_FLAG: "keep",
+  })
+  assert.equal(cleanEnv.PATH, "/usr/bin")
+  assert.equal(cleanEnv.CUSTOM_FLAG, "keep")
+  for (const k of ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy", "Https_Proxy"]) {
+    assert.equal(k in cleanEnv, false)
+  }
+
+  const args = buildTunnelArgs("http://127.0.0.1:14329")
+  assert.deepEqual(args, ["tunnel", "--no-autoupdate", "--protocol", "http2", "--url", "http://127.0.0.1:14329"])
+
+  const submitScript = buildSubmitScript("hello")
+  assert.match(submitScript, /feedback\|反馈/i)
+  assert.match(submitScript, /getEditorText\(input\)\.length > 0/)
+
+  const dir = makeTempDir()
+  const svc = await startServer({
+    port: 0,
+    mcpPort: 0,
+    dataDir: dir,
+    driver: {
+      async getStatus() {
+        return { cdpConnected: false, cdpUrl: "http://127.0.0.1:29999", loggedIn: false }
+      },
+      async runPrompt() {
+        return { text: "OK" }
+      },
+    },
+  })
+  try {
+    const res = await fetch(`http://127.0.0.1:${svc.port}/api/ui/doctor`, {
+      headers: { "X-UI-Token": svc.store.uiToken },
+    })
+    assert.equal(res.status, 200)
+    const body = await res.json()
+    assert.equal(body.ok, false)
+    assert.equal(body.bridgeMode, "dom")
+    assert.equal(Array.isArray(body.checks), true)
+    assert.equal(body.checks.length, 4)
+    assert.match(body.checks[1].detail, /Chrome 136\+/)
+    assert.match(body.checks[1].detail, /29999/)
+    assert.equal(body.checks[3].ok, true)
+
+    svc.store.update({ bridgeMode: "mcp" })
+    const mcpRes = await fetch(`http://127.0.0.1:${svc.port}/api/ui/doctor`, {
+      headers: { "X-UI-Token": svc.store.uiToken },
+    })
+    const mcpBody = await mcpRes.json()
+    assert.equal(mcpBody.checks[3].ok, false)
+  } finally {
+    await svc.stop()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 })

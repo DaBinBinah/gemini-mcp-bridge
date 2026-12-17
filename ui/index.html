@@ -404,6 +404,7 @@
               <select id="testModel" style="min-width:170px"></select>
               <input id="testPrompt" type="text" style="flex:1;min-width:180px" value="Reply with exactly: OK">
               <button id="btnRunTest" class="btn primary">一键测试</button>
+              <button id="btnDoctor" class="btn">环境诊断</button>
               <span id="testMeta" class="field-hint"></span>
             </div>
             <pre id="testOut" class="out" hidden></pre>
@@ -881,6 +882,27 @@
     const body = document.getElementById("advBody");
     const open = body.classList.toggle("open");
     document.getElementById("advArrow").textContent = open ? "⌄" : "›";
+  };
+
+  document.getElementById("btnDoctor").onclick = async () => {
+    const btn = document.getElementById("btnDoctor");
+    const out = document.getElementById("testOut");
+    const meta = document.getElementById("testMeta");
+    btn.disabled = true;
+    out.hidden = false;
+    out.textContent = "正在检查本机浏览器、CDP 端口与 Gemini 登录状态…";
+    meta.textContent = "";
+    try {
+      const res = await api("/api/ui/doctor");
+      const lines = (res.checks || []).map((c) => `${c.ok ? "[OK]" : "[需处理]"} ${c.name}：${c.detail}`);
+      meta.textContent = res.ok ? "环境正常" : "发现待处理项";
+      out.textContent = lines.join("\n") || "无诊断信息";
+    } catch (err) {
+      meta.textContent = "诊断失败";
+      out.textContent = `错误：${err?.message || String(err)}`;
+    } finally {
+      btn.disabled = false;
+    }
   };
 
   document.getElementById("btnRunTest").onclick = async () => {

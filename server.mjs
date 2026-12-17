@@ -13,8 +13,8 @@ import {
 } from "./lib/constants.mjs"
 import { StateStore, maskSecret } from "./lib/store.mjs"
 import { SandboxedMcpServer } from "./lib/mcp-server.mjs"
-import { TunnelManager } from "./lib/tunnel.mjs"
-import { GeminiBrowserDriver } from "./lib/browser-driver.mjs"
+import { TunnelManager, findCloudflared } from "./lib/tunnel.mjs"
+import { GeminiBrowserDriver, findChromeBinary } from "./lib/browser-driver.mjs"
 import { GENAI_PATH, genaiError, genaiModels, parseGenaiRequest } from "./lib/genai.mjs"
 import {
   buildModelsListResponse,
@@ -382,6 +382,67 @@ export async function startServer({
             ok: true,
             apiKey: updated.apiKey,
             tunnel: tunnel.getStatus(),
+          },
+          cors,
+        )
+      }
+
+      if (req.method === "GET" && pathname === "/api/ui/doctor") {
+        const state = store.get()
+        const browser = await activeDriver.getStatus().catch(() => ({ cdpConnected: false, loggedIn: false }))
+        const cdpOk = Boolean(browser.cdpConnected ?? browser.connected)
+        const cdpUrl = browser.cdpUrl || state.cdpUrl
+        const chromeBin = findChromeBinary()
+        const cloudflaredBin = findCloudflared()
+        const tunnelStatus = tunnel.getStatus()
+        const requireTunnel = state.bridgeMode === "mcp"
+        const tunnelOk = requireTunnel ? Boolean(tunnelStatus.running) : true
+        const tunnelDetail = tunnelStatus.running
+          ? `运行中（${tunnelStatus.publicBaseUrl || tunnelStatus.mode}）`
+          : requireTunnel
+            ? cloudflaredBin
+              ? "当前为 MCP 沙箱模式，但隧道尚未启动，请在高级设置中点「启动 MCP 隧道」或填写自定义 HTTPS 地址"
+              : "当前为 MCP 沙箱模式，未找到 cloudflared 且未配置自定义 HTTPS 地址"
+            : cloudflaredBin
+              ? `已就绪（${cloudflaredBin}，启动时自动剥离代理变量并使用 HTTP/2）`
+              : "未安装（默认 Direct DOM 模式不需要）"
+        const checks = [
+          {
+            name: "浏览器程序",
+            ok: Boolean(chromeBin || cdpOk),
+            detail:
+              chromeBin ||
+              (cdpOk
+                ? `已连接运行中的浏览器（${browser.browser || "Chrome"}）`
+                : "未检测到 Chrome / Edge / Brave，请先安装浏览器"),
+          },
+          {
+            name: "专用 Chrome CDP 连接",
+            ok: cdpOk,
+            detail: cdpOk
+              ? `已连接（${cdpUrl}）`
+              : `未连接（${cdpUrl}）— 请点「打开 Gemini」启动独立调试窗口（Chrome 136+ 禁止在默认日常配置目录开启远程调试）`,
+          },
+          {
+            name: "Gemini 网页登录",
+            ok: Boolean(browser.loggedIn),
+            detail: browser.loggedIn
+              ? `已登录（${browser.tabUrl || "gemini.google.com/app"}）`
+              : "尚未检测到聊天输入框，请在专用 Chrome 中登录 Google 账号并停留在 gemini.google.com/app",
+          },
+          {
+            name: requireTunnel ? "Cloudflare 隧道（MCP 模式必需）" : "Cloudflare 隧道（可选）",
+            ok: tunnelOk,
+            detail: tunnelDetail,
+          },
+        ]
+        return sendJson(
+          res,
+          200,
+          {
+            ok: checks.every((c) => c.ok),
+            bridgeMode: state.bridgeMode,
+            checks,
           },
           cors,
         )
