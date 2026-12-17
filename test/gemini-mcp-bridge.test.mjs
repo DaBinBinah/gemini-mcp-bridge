@@ -1206,6 +1206,13 @@ test("Gemini citation markers are stripped in stream/non-stream, malformed tool 
   assert.deepEqual(JSON.parse(citedCall.toolCalls[0].arguments), { path: "a.js" })
   assert.equal(citedCall.text, "")
 
+  // Literal citation text inside valid JSON tool arguments must NOT be stripped
+  const literalCiteArg = extractToolCallsFromText(
+    '<client_tool_call id="c2" name="write_file">{"content":"keep [cite_start] and [cite: 1]"}</client_tool_call>',
+  )
+  assert.equal(literalCiteArg.toolCalls.length, 1)
+  assert.deepEqual(JSON.parse(literalCiteArg.toolCalls[0].arguments), { content: "keep [cite_start] and [cite: 1]" })
+
   const cf = new CitationStreamFilter()
   const streamed = cf.push("Hi [ci") + cf.push("te: 1, 2]there [cite_st") + cf.push("art]ok[cite_end]") + cf.flush()
   assert.equal(streamed, "Hi there ok")
