@@ -1168,4 +1168,14 @@ test("Skills blocks are preserved in long prompts, large MCP toolsets use ultra-
   assert.equal(extracted.toolCalls[0].name, "mcp__server29__run_action")
   assert.deepEqual(JSON.parse(extracted.toolCalls[0].arguments), { target: "prod-db" })
   assert.equal(extracted.text, "")
+
+  // Adjacent code blocks outside the tool call must NOT be merged or corrupted
+  const withAdjacentFences = [
+    "```js\nfoo()\n```",
+    "```js\nbar()\n```",
+    '<client_tool_call id="call_adj" name="read_file">{"path": "a.js"}</client_tool_call>',
+  ].join("\n")
+  const adj = extractToolCallsFromText(withAdjacentFences)
+  assert.equal(adj.toolCalls.length, 1)
+  assert.equal(adj.text, "```js\nfoo()\n```\n```js\nbar()\n```")
 })
