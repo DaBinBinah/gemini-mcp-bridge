@@ -1184,4 +1184,14 @@ test("Skills blocks are preserved in long prompts, large MCP toolsets use ultra-
   const multi = extractToolCallsFromText(multiFenced)
   assert.equal(multi.toolCalls.length, 2)
   assert.equal(multi.text, "")
+
+  // Unfenced tool call between two separate code blocks must not merge their fences
+  const betweenBlocks = [
+    "```json\n{\"a\":1}\n```",
+    '<client_tool_call id="c3" name="read_file">{"path":"x"}</client_tool_call>',
+    "```\necho hi\n```",
+  ].join("\n")
+  const between = extractToolCallsFromText(betweenBlocks)
+  assert.equal(between.toolCalls.length, 1)
+  assert.equal(between.text, "```json\n{\"a\":1}\n```\n\n```\necho hi\n```")
 })
