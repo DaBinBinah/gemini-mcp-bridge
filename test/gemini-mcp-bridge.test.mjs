@@ -11,7 +11,7 @@ import { PROVIDER_ID } from "../lib/constants.mjs"
 import { StateStore } from "../lib/store.mjs"
 import { buildTunnelArgs, buildTunnelEnv, findCloudflared, TunnelManager } from "../lib/tunnel.mjs"
 import { SandboxedMcpServer } from "../lib/mcp-server.mjs"
-import { ToolCallStreamSplitter, extractToolCallsFromText } from "../lib/tool-bridge.mjs"
+import { CitationStreamFilter, ToolCallStreamSplitter, extractToolCallsFromText, stripGeminiCitations } from "../lib/tool-bridge.mjs"
 import {
   buildPromptText,
   executeProtocolRequest,
@@ -21,7 +21,7 @@ import {
 } from "../lib/translator.mjs"
 import { startServer } from "../server.mjs"
 import { parseGenaiRequest } from "../lib/genai.mjs"
-import { buildPollScript, buildSubmitScript, isMcpPermissionPrompt, matchGeminiWebMode } from "../lib/browser-driver.mjs"
+import { buildPollScript, buildSubmitScript, isMcpPermissionPrompt, matchGeminiWebMode, parseGeminiUsagePayload } from "../lib/browser-driver.mjs"
 import { verifiedResults } from "../lib/dot-session.mjs"
 import { readProjectFile, reviewEdit } from "../lib/dot-files.mjs"
 
@@ -1194,4 +1194,120 @@ test("Skills blocks are preserved in long prompts, large MCP toolsets use ultra-
   const between = extractToolCallsFromText(betweenBlocks)
   assert.equal(between.toolCalls.length, 1)
   assert.equal(between.text, "```json\n{\"a\":1}\n```\n\n```\necho hi\n```")
+})
+
+test("Gemini citation markers are stripped in stream/non-stream, malformed tool calls auto-retry once, and usage pools parse cleanly", async () => {
+  // 1. Citation marker stripping (plain, inside tool call JSON, and split across SSE chunks)
+  assert.equal(stripGeminiCitations("[cite_start]Hello [cite: 1, 2]world[cite_end]!"), "Hello world!")
+  const citedCall = extractToolCallsFromText(
+    '[cite_start]<client_tool_call id="c1" name="read_file">{"path":"a.js"[cite: 1]}</client_tool_call>[cite_end]',
+  )
+  assert.equal(citedCall.toolCalls.length, 1)
+  assert.deepEqual(JSON.parse(citedCall.toolCalls[0].arguments), { path: "a.js" })
+  assert.equal(citedCall.text, "")
+
+  const cf = new CitationStreamFilter()
+  const streamed = cf.push("Hi [ci") + cf.push("te: 1, 2]there [cite_st") + cf.push("art]ok[cite_end]") + cf.flush()
+  assert.equal(streamed, "Hi there ok")
+
+  // 2. Malformed <client_tool_call> auto-retries once in the same conversation (non-stream + stream)
+  let nonStreamCalls = 0
+  const retryDriver = {
+    async runPrompt(_prompt, opts) {
+      nonStreamCalls += 1
+      if (nonStreamCalls === 1) {
+        return { text: '<client_tool_call id="bad" name="read_file">{not valid json</client_tool_call>' }
+      }
+      assert.equal(opts.isNewConversation, false)
+      return { text: '<client_tool_call id="good" name="read_file">{"path":"SKILL.md"}</client_tool_call>' }
+    },
+  }
+  const parsedNonStream = parseChatRequest({
+    model: "gemini-4-hydrogen",
+    messages: [{ role: "user", content: "read skill" }],
+    tools: [{ type: "function", function: { name: "read_file", parameters: { type: "object", properties: { path: { type: "string" } } } } }],
+  })
+  const nonStreamRes = await executeProtocolRequest(parsedNonStream, retryDriver)
+  const nonStreamJson = await nonStreamRes.json()
+  assert.equal(nonStreamCalls, 2)
+  assert.equal(nonStreamJson.choices[0].finish_reason, "tool_calls")
+  assert.equal(nonStreamJson.choices[0].message.tool_calls[0].function.name, "read_file")
+  assert.deepEqual(JSON.parse(nonStreamJson.choices[0].message.tool_calls[0].function.arguments), { path: "SKILL.md" })
+
+  let streamCalls = 0
+  const streamRetryDriver = {
+    async runPrompt(_prompt, opts) {
+      streamCalls += 1
+      if (streamCalls === 1) {
+        opts.onDelta?.('<client_tool_call id="bad" name="read_file">{broken</client_tool_call>')
+        return { text: '<client_tool_call id="bad" name="read_file">{broken</client_tool_call>' }
+      }
+      assert.equal(opts.isNewConversation, false)
+      return { text: '<client_tool_call id="good2" name="read_file">{"path":"SKILL.md"}</client_tool_call>' }
+    },
+  }
+  const parsedStream = parseChatRequest({
+    model: "gemini-4-hydrogen",
+    stream: true,
+    messages: [{ role: "user", content: "read skill" }],
+    tools: [{ type: "function", function: { name: "read_file", parameters: { type: "object", properties: { path: { type: "string" } } } } }],
+  })
+  const streamRes = await executeProtocolRequest(parsedStream, streamRetryDriver)
+  const sseText = await streamRes.text()
+  assert.equal(streamCalls, 2)
+  assert.match(sseText, /"name":"read_file"/)
+  assert.match(sseText, /"finish_reason":"tool_calls"/)
+
+  // 3. Gemini usage payload parsing + /api/ui/usage endpoint
+  const usageSample = JSON.stringify([
+    {
+      data: {
+        viewer: {
+          usagePools: [
+            { poolType: "GXU_FIVE_HOURLY", percentageUsed: 0.04, gxu: { windowRefreshesAt: "2026-12-17T17:01:56Z" } },
+            { poolType: "BOUNDED_CAP_DAILY", percentageUsed: 0, gxu: null },
+            { poolType: "GXU_WEEKLY", percentageUsed: 0.256, gxu: { windowRefreshesAt: "2026-12-22T20:01:56Z" } },
+          ],
+        },
+      },
+    },
+  ])
+  const parsedUsage = parseGeminiUsagePayload(usageSample)
+  assert.equal(parsedUsage.windows.length, 2)
+  assert.deepEqual(parsedUsage.windows[0], {
+    name: "5 hours",
+    used: 4,
+    span: 18000,
+    resetsAt: "2026-12-17T17:01:56.000Z",
+  })
+  assert.deepEqual(parsedUsage.windows[1], {
+    name: "7 days",
+    used: 26,
+    span: 604800,
+    resetsAt: "2026-12-22T20:01:56.000Z",
+  })
+
+  const dir = makeTempDir()
+  const svc = await startServer({
+    port: 0,
+    mcpPort: 0,
+    dataDir: dir,
+    driver: {
+      async getStatus() { return { cdpConnected: true, loggedIn: true } },
+      async getUsage() { return { user: "alice@gmail.com", windows: parsedUsage.windows } },
+      async runPrompt() { return { text: "OK" } },
+    },
+  })
+  try {
+    const uRes = await fetch(`http://127.0.0.1:${svc.port}/api/ui/usage`, {
+      headers: { "X-UI-Token": svc.store.uiToken },
+    })
+    assert.equal(uRes.status, 200)
+    const uBody = await uRes.json()
+    assert.equal(uBody.user, "alice@gmail.com")
+    assert.equal(uBody.windows.length, 2)
+  } finally {
+    await svc.stop()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
 })

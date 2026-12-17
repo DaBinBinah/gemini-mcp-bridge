@@ -448,6 +448,14 @@ export async function startServer({
         )
       }
 
+      if (req.method === "GET" && pathname === "/api/ui/usage") {
+        const usage =
+          typeof activeDriver.getUsage === "function"
+            ? await activeDriver.getUsage().catch((err) => ({ error: err?.message || String(err), windows: [] }))
+            : { error: "Usage query is not supported by active driver", windows: [] }
+        return sendJson(res, 200, usage, cors)
+      }
+
       if (req.method === "POST" && pathname === "/api/ui/test") {
         try {
           const body = JSON.parse((await readReqBody(req)) || "{}")
