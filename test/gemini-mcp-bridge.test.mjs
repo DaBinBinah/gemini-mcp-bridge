@@ -705,6 +705,28 @@ test("6. Local gateway security (Host, Origin, Content-Type, API key, non-loopba
       body: JSON.stringify({ model: "gemini-4-hydrogen", messages: [{ role: "user", content: "hi" }] }),
     })
     assert.equal(okChat.status, 200)
+
+    // Unprefixed routes (/chat/completions, /responses, /messages, /models) must also work
+    const okModelsNoV1 = await fetch(`${base}/models`, { headers: { Authorization: `Bearer ${apiKey}` } })
+    assert.equal(okModelsNoV1.status, 200)
+    const okChatNoV1 = await fetch(`${base}/chat/completions`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ model: "gemini-4-hydrogen", messages: [{ role: "user", content: "hi" }] }),
+    })
+    assert.equal(okChatNoV1.status, 200)
+    const okRespNoV1 = await fetch(`${base}/responses`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ model: "gemini-4-hydrogen", input: "hi" }),
+    })
+    assert.equal(okRespNoV1.status, 200)
+    const okMsgNoV1 = await fetch(`${base}/messages`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ model: "gemini-4-hydrogen", messages: [{ role: "user", content: "hi" }] }),
+    })
+    assert.equal(okMsgNoV1.status, 200)
     const okJson = await okChat.json()
     assert.equal(okJson.choices[0].message.content, "OK")
   } finally {

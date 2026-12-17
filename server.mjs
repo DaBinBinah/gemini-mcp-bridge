@@ -435,17 +435,18 @@ export async function startServer({
       if (metric) return sendJson(res, 200, {}, cors)
     }
 
-    if (pathname === "/v1/models" && req.method === "GET") {
+    if ((pathname === "/v1/models" || pathname === "/models") && req.method === "GET") {
       if (!checkApiAuth(req)) {
         return sendJson(res, 401, { error: { message: "Invalid API key", type: "authentication_error" } }, cors)
       }
       return sendJson(res, 200, buildModelsListResponse(), cors)
     }
 
-    if (
-      req.method === "POST" &&
-      (genai || pathname === "/v1/chat/completions" || pathname === "/v1/responses" || pathname === "/v1/messages")
-    ) {
+    const isChatPath = pathname === "/v1/chat/completions" || pathname === "/chat/completions"
+    const isResponsesPath = pathname === "/v1/responses" || pathname === "/responses"
+    const isMessagesPath = pathname === "/v1/messages" || pathname === "/messages"
+
+    if (req.method === "POST" && (genai || isChatPath || isResponsesPath || isMessagesPath)) {
       if (!genai && !checkApiAuth(req)) {
         return sendJson(res, 401, { error: { message: "Invalid API key", type: "authentication_error" } }, cors)
       }
@@ -453,8 +454,8 @@ export async function startServer({
       try {
         const body = JSON.parse((await readReqBody(req)) || "{}")
         if (genai) parsed = parseGenaiRequest(body, decodeURIComponent(genai[1]), genai[2] === "streamGenerateContent")
-        else if (pathname === "/v1/messages") parsed = parseAnthropicRequest(body)
-        else if (pathname === "/v1/responses") parsed = parseResponsesRequest(body)
+        else if (isMessagesPath) parsed = parseAnthropicRequest(body)
+        else if (isResponsesPath) parsed = parseResponsesRequest(body)
         else parsed = parseChatRequest(body)
       } catch {
         if (genai) return sendJson(res, 400, genaiError(400, "Expected Gemini contents with text or function parts"), cors)
