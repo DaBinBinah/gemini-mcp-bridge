@@ -1265,6 +1265,17 @@ test("Gemini citation markers are stripped in stream/non-stream, malformed tool 
   assert.match(sseText, /"name":"read_file"/)
   assert.match(sseText, /"finish_reason":"tool_calls"/)
 
+  // Unrecovered malformed tool call returns HTTP 502 instead of silently dropping it
+  const alwaysBrokenDriver = {
+    async runPrompt() {
+      return {
+        text: '<client_tool_call id="ok1" name="read_file">{"path":"a"}</client_tool_call><client_tool_call id="bad2" name="read_file">{broken</client_tool_call>',
+      }
+    },
+  }
+  const brokenRes = await executeProtocolRequest(parsedNonStream, alwaysBrokenDriver)
+  assert.equal(brokenRes.status, 502)
+
   // 3. Gemini usage payload parsing + /api/ui/usage endpoint
   const usageSample = JSON.stringify([
     {
