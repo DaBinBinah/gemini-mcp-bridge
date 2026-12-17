@@ -222,6 +222,29 @@ export const GeminiWebBridgePlugin = async (input = {}, options = {}) => {
           },
         },
       ],
+      async usage(getAuth) {
+        const auth = await getAuth().catch(() => null)
+        const parsedAuth = parseRemoteAuthKey(auth?.key)
+        if (parsedAuth.mode === "remote") {
+          return { error: "Quota card is available in local Chrome mode", windows: [] }
+        }
+        const localProxyEnabled = isLocalProxyEnabled(magpie, options)
+        const port = getNumberOption(magpie, "port", options?.port || DEFAULT_LOCAL_PORT)
+        if (localProxyEnabled) {
+          const svc = await ensureLocalService(port)
+          if (svc?.driver && typeof svc.driver.getUsage === "function") {
+            return svc.driver.getUsage()
+          }
+          if (svc?.reused) {
+            const direct = getDirectDriver()
+            if (typeof direct.driver?.getUsage === "function") return direct.driver.getUsage()
+          }
+        }
+        const direct = getDirectDriver()
+        if (typeof direct.driver?.getUsage === "function") return direct.driver.getUsage()
+        return { error: "Gemini browser driver unavailable", windows: [] }
+      },
+
       async loader(getAuth) {
         const stored = typeof getAuth === "function" ? await getAuth().catch(() => null) : getAuth
         if (!stored) return {}
