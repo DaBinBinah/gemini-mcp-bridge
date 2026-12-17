@@ -1014,11 +1014,12 @@ test("Tunnel strips proxy env vars & uses HTTP/2; submit script ignores feedback
     http_proxy: "http://127.0.0.1:7890",
     https_proxy: "http://127.0.0.1:7890",
     all_proxy: "socks5://127.0.0.1:7890",
+    Https_Proxy: "http://127.0.0.1:7890",
     CUSTOM_FLAG: "keep",
   })
   assert.equal(cleanEnv.PATH, "/usr/bin")
   assert.equal(cleanEnv.CUSTOM_FLAG, "keep")
-  for (const k of ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"]) {
+  for (const k of ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy", "Https_Proxy"]) {
     assert.equal(k in cleanEnv, false)
   }
 
@@ -1036,7 +1037,7 @@ test("Tunnel strips proxy env vars & uses HTTP/2; submit script ignores feedback
     dataDir: dir,
     driver: {
       async getStatus() {
-        return { cdpConnected: false, loggedIn: false }
+        return { cdpConnected: false, cdpUrl: "http://127.0.0.1:29999", loggedIn: false }
       },
       async runPrompt() {
         return { text: "OK" }
@@ -1054,6 +1055,15 @@ test("Tunnel strips proxy env vars & uses HTTP/2; submit script ignores feedback
     assert.equal(Array.isArray(body.checks), true)
     assert.equal(body.checks.length, 4)
     assert.match(body.checks[1].detail, /Chrome 136\+/)
+    assert.match(body.checks[1].detail, /29999/)
+    assert.equal(body.checks[3].ok, true)
+
+    svc.store.update({ bridgeMode: "mcp" })
+    const mcpRes = await fetch(`http://127.0.0.1:${svc.port}/api/ui/doctor`, {
+      headers: { "X-UI-Token": svc.store.uiToken },
+    })
+    const mcpBody = await mcpRes.json()
+    assert.equal(mcpBody.checks[3].ok, false)
   } finally {
     await svc.stop()
     fs.rmSync(dir, { recursive: true, force: true })
