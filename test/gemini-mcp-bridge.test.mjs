@@ -1178,4 +1178,10 @@ test("Skills blocks are preserved in long prompts, large MCP toolsets use ultra-
   const adj = extractToolCallsFromText(withAdjacentFences)
   assert.equal(adj.toolCalls.length, 1)
   assert.equal(adj.text, "```js\nfoo()\n```\n```js\nbar()\n```")
+
+  // Multiple tool calls wrapped in one CRLF markdown fence must leave no empty fence text
+  const multiFenced = "```xml\r\n\r\n<client_tool_call id=\"c1\" name=\"read_file\">{\"path\":\"a\"}</client_tool_call>\r\n<client_tool_call id=\"c2\" name=\"read_file\">{\"path\":\"b\"}</client_tool_call>\r\n\r\n```"
+  const multi = extractToolCallsFromText(multiFenced)
+  assert.equal(multi.toolCalls.length, 2)
+  assert.equal(multi.text, "")
 })
