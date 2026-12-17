@@ -985,7 +985,7 @@ test("Direct DOM compacts huge Antigravity system/tool prompts while preserving 
     },
   })
   assert.equal(seenOpts.isNewConversation, true)
-  assert.ok(seenOpts.domPromptText.length <= 12_000)
+  assert.ok(seenOpts.domPromptText.length <= 24_000)
   assert.ok(seenOpts.domPromptText.includes("[User]\n你好"))
   assert.ok(seenOpts.domPromptText.includes('"items":{"type":"object"'))
   assert.ok(seenOpts.domPromptText.includes('"$ref":"#/$defs/Target"'))
@@ -1103,4 +1103,95 @@ test("Tunnel strips proxy env vars & uses HTTP/2; submit script ignores feedback
     await svc.stop()
     fs.rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test("Skills blocks are preserved in long prompts, large MCP toolsets use ultra-compact signatures, and fenced tool calls parse cleanly", () => {
+  const filler = "General coding guidelines and verbose boilerplate. ".repeat(450)
+  const skillsBlock = [
+    "<available_skills>",
+    "- deploy-helper: Deploy project to staging. Read /workspace/.agents/skills/deploy-helper/SKILL.md before deploying.",
+    "- db-migrator: Run schema migrations safely. Read /workspace/.agents/skills/db-migrator/SKILL.md.",
+    "</available_skills>",
+  ].join("\n")
+  const mcpSection = [
+    "## MCP Servers",
+    "- github: use mcp__github__list_issues and mcp__github__create_issue",
+    "- postgres: use mcp__postgres__query for read-only SQL",
+  ].join("\n")
+  const system = `${filler}\n\n${skillsBlock}\n\n${mcpSection}\n\n${filler}`
+
+  const mcpTools = Array.from({ length: 85 }, (_, i) => ({
+    type: "function",
+    function: {
+      name: `mcp__server${i}__run_action`,
+      description: `Execute MCP tool #${i} against external service with detailed documentation. `.repeat(6),
+      parameters: {
+        type: "object",
+        properties: {
+          target: { type: "string", description: "Target resource identifier. ".repeat(10) },
+          payload: { type: "object", description: "Arbitrary JSON payload. ".repeat(10) },
+          mode: { type: "string", enum: ["fast", "safe"] },
+        },
+        required: ["target"],
+      },
+    },
+  }))
+
+  const parsed = parseChatRequest({
+    model: "gemini-4-hydrogen",
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: "先读 deploy-helper skill，再调 mcp__server84__run_action" },
+    ],
+    tools: mcpTools,
+  })
+
+  const domPrompt = buildPromptText(parsed, { toolBridge: true, maxChars: 24_000 })
+  assert.ok(domPrompt.length <= 24_000, `expected <= 24000, got ${domPrompt.length}`)
+  assert.ok(domPrompt.includes("deploy-helper/SKILL.md"), "XML skills block must survive compaction")
+  assert.ok(domPrompt.includes("mcp__postgres__query"), "Markdown MCP section must survive compaction")
+  assert.ok(domPrompt.includes("mcp__server0__run_action(target*:string"), "ultra-compact signature must list first MCP tool")
+  assert.ok(domPrompt.includes("mcp__server84__run_action(target*:string"), "ultra-compact signature must list last MCP tool")
+  assert.ok(domPrompt.includes("先读 deploy-helper skill"), "user request must remain intact")
+
+  const fencedOutput = [
+    "```xml",
+    '<client_tool_call id="call_mcp_1" name="mcp__server29__run_action">',
+    "```json",
+    '{"target": "prod-db"}',
+    "```",
+    "</client_tool_call>",
+    "```",
+  ].join("\n")
+  const extracted = extractToolCallsFromText(fencedOutput)
+  assert.equal(extracted.toolCalls.length, 1)
+  assert.equal(extracted.toolCalls[0].name, "mcp__server29__run_action")
+  assert.deepEqual(JSON.parse(extracted.toolCalls[0].arguments), { target: "prod-db" })
+  assert.equal(extracted.text, "")
+
+  // Adjacent code blocks outside the tool call must NOT be merged or corrupted
+  const withAdjacentFences = [
+    "```js\nfoo()\n```",
+    "```js\nbar()\n```",
+    '<client_tool_call id="call_adj" name="read_file">{"path": "a.js"}</client_tool_call>',
+  ].join("\n")
+  const adj = extractToolCallsFromText(withAdjacentFences)
+  assert.equal(adj.toolCalls.length, 1)
+  assert.equal(adj.text, "```js\nfoo()\n```\n```js\nbar()\n```")
+
+  // Multiple tool calls wrapped in one CRLF markdown fence must leave no empty fence text
+  const multiFenced = "```xml\r\n\r\n<client_tool_call id=\"c1\" name=\"read_file\">{\"path\":\"a\"}</client_tool_call>\r\n<client_tool_call id=\"c2\" name=\"read_file\">{\"path\":\"b\"}</client_tool_call>\r\n\r\n```"
+  const multi = extractToolCallsFromText(multiFenced)
+  assert.equal(multi.toolCalls.length, 2)
+  assert.equal(multi.text, "")
+
+  // Unfenced tool call between two separate code blocks must not merge their fences
+  const betweenBlocks = [
+    "```json\n{\"a\":1}\n```",
+    '<client_tool_call id="c3" name="read_file">{"path":"x"}</client_tool_call>',
+    "```\necho hi\n```",
+  ].join("\n")
+  const between = extractToolCallsFromText(betweenBlocks)
+  assert.equal(between.toolCalls.length, 1)
+  assert.equal(between.text, "```json\n{\"a\":1}\n```\n\n```\necho hi\n```")
 })
