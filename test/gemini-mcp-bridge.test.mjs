@@ -24,6 +24,7 @@ import { parseGenaiRequest } from "../lib/genai.mjs"
 import { buildPollScript, buildSubmitScript, isMcpPermissionPrompt, matchGeminiWebMode, parseGeminiUsagePayload } from "../lib/browser-driver.mjs"
 import { verifiedResults } from "../lib/dot-session.mjs"
 import { readProjectFile, reviewEdit } from "../lib/dot-files.mjs"
+import { numberOption, servicePorts } from "../lib/options.mjs"
 
 test("Only explicit project files can be proposed and previewed; decline, stale and ambiguous edits fail closed", async () => {
   const dir = makeTempDir()
@@ -863,6 +864,20 @@ test("8. local_proxy: false serializes concurrent requests via shared module-lev
     else process.env.GEMINI_WEB_BRIDGE_DIR = prevDir
     fs.rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test("9. Numeric options ignore Magpie's boolean switches and read mcp_port from plugin options", () => {
+  assert.equal(numberOption(true, 14328), 14328)
+  assert.equal(numberOption(false, 14329), 14329)
+  assert.equal(numberOption("14330", 14328), 14330)
+  assert.equal(numberOption(0, 14328), 14328)
+  const defaults = { port: 14328, mcpPort: 14329 }
+  const switches = (key) => key === "port"
+  assert.deepEqual(servicePorts(switches, { port: 14330, mcp_port: 14331 }, defaults), {
+    port: 14330,
+    mcpPort: 14331,
+  })
+  assert.deepEqual(servicePorts(() => false, {}, defaults), defaults)
 })
 
 test("Simple onboarding defaults to Direct DOM, hides MCP in advanced, caps UI test timeout, and detects MCP permission cards", async () => {
