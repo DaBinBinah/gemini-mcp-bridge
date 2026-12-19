@@ -16,7 +16,7 @@
 2. **登录 Gemini 网页**：打开 Magpie 侧边栏的 **Gemini MCP Bridge**，点 **「打开 Gemini」**，在弹出的 Chrome 窗口登录你的 Google 账号（看到聊天输入框即可，无需开 MCP 隧道）。
 3. **在 Antigravity 里启用**：打开 Magpie 左侧 **Agent → Antigravity**（注意不是 Antigravity CLI），打开开关并选择模型，再按 **Ctrl+Q（Windows）/ ⌘Q（macOS）完全退出** Antigravity 重开即可使用：
    - `gemini-web-auto` → 保持网页当前选择
-   - `gemini-4-hydrogen` / Flash → **4 Hydrogen**（Fast / 日常帮助）
+   - `gemini-4-helium` / Flash → **4 Helium / 氦**（Fast / 日常帮助）
    - `gemini-4-neon` → **4 Neon**（Thinking / Pro / 更深入的分析）
    - `gemini-4-carbon` → **4 Carbon**（Ultra / 代码和复杂工作）
 
