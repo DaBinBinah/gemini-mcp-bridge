@@ -1021,6 +1021,9 @@ test("Direct DOM compacts huge Antigravity system/tool prompts while preserving 
 
 test("Model IDs map to Gemini Web mode tiers and are forwarded to driver.runPrompt", async () => {
   assert.equal(matchGeminiWebMode("gemini-web-auto"), null)
+  assert.equal(matchGeminiWebMode("gemini-4-helium")?.key, "fast")
+  assert.ok(matchGeminiWebMode("gemini-4-helium")?.labelPatterns.includes("氦"))
+  assert.equal(matchGeminiWebMode("gemini-helium")?.key, "fast")
   assert.equal(matchGeminiWebMode("gemini-4-hydrogen")?.key, "fast")
   assert.equal(matchGeminiWebMode("gemini-3.6-flash")?.key, "fast")
   assert.equal(matchGeminiWebMode("gemini-4-neon")?.key, "pro")
