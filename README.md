@@ -22,6 +22,16 @@
 
 > 控制台默认采用 **Direct DOM** 页面直连，不需要碰终端、API Key 或 MCP 隧道；外部软件直连与可选 MCP 隧道都收在控制台的「高级设置」里。
 
+### Optional Direct DOM TXT upload
+
+Set `GEMINI_DOM_TXT_UPLOAD=1` in the bridge process environment and restart it. Unset the variable and restart to disable it (the default). Only Direct DOM (`dom`) prompts longer than 24,000 UTF-16 code units qualify. Shorter prompts, `auto` routing and MCP retain their existing behavior.
+
+The bridge opens a separate background tab and uploads the full rendered prompt before DOM compaction as one in-memory UTF-8 `.txt` file with a random name. It verifies the preview and sends one short instruction. Streaming clients receive the answer after it stabilizes. The bridge attempts to close the tab on success or failure. It skips tool correction retries and never falls back to pasting a shortened prompt. If delivery is uncertain, check Gemini history before retrying.
+
+**Privacy and limits** — Google may receive the file as soon as it is selected, including system instructions, conversation history, tool definitions and results. Closing the tab does not erase uploaded data or account history. Use only non-sensitive content and a trusted CDP connection. The bridge creates no local TXT file. Uploads require the expected English Gemini composer and TXT support. UI changes, upload limits or timeouts can stop submission. A matching preview cannot guarantee the model reads every byte.
+
+Run `npm test` and `node --test test/text-attachment.test.mjs` for the upstream suite and standalone browser simulations.
+
 ## 在 Antigravity 中使用 Gemini 网页版
 
 **Gemini 原生直连**：在插件控制台「接入其他软件」中默认选中 **Gemini 原生**。按 [Antigravity 网关说明](https://docs.cloud.google.com/gemini/enterprise/docs/ai-developer-tools/deploy-enterprise-gateway) 设置网关地址 `http://127.0.0.1:14328`（不加 `/v1`）、协议 `genai`、模型 `gemini-web-auto`，密钥用控制台的访问密钥，不是 Google API Key。保持插件本地网关与 Chrome 运行，重启 Antigravity。无需开启 MCP 隧道。
