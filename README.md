@@ -2,6 +2,12 @@
 
 # Gemini MCP Bridge
 
+<p align="center">
+  <a href="https://x.com/yedabinbinah"><img src="https://img.shields.io/badge/Follow-%40yedabinbinah-000000?style=for-the-badge&logo=x&logoColor=white" alt="Follow @yedabinbinah on X"></a>
+  <a href="https://github.com/DaBinBinah"><img src="https://img.shields.io/badge/GitHub-DaBinBinah-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub DaBinBinah"></a>
+</p>
+<p align="center">👋 作者 <b>DaBin</b>，欢迎在 X（推特）关注我，第一时间获取插件更新，也欢迎交流和反馈！</p>
+
 **Antigravity 额度用完了？** 用这个 [Magpie（喜鹊）](https://github.com/yetone/magpie) 插件切到 Gemini App（网页版），就能留在 Antigravity 里继续读文件、写代码，不用来回复制粘贴。
 
 **原理很简单：** 两边的额度分开算。切换后，Magpie 把请求发给你在 Chrome 里登录的 Gemini 网页，用的是 Gemini App 的额度，不会给 Antigravity 充值。
