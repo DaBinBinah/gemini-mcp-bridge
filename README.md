@@ -69,6 +69,18 @@ npx --package=gemini-mcp-bridge@1.2.9 gemini-dot --edit src/calc.js '将 double 
 - 公网隧道仅转发沙箱化 MCP 端口（仅能读写指定 `gwb_*` / `t_*` 任务文件，带 48 位随机令牌校验与暴破封禁）
 - 不读取其他应用或 Magpie 的登录库
 
+## 使用前请先了解：风险与边界
+
+本项目是非官方插件，与 Google、Gemini、Antigravity 均无隶属或背书关系。它不是 Gemini 官方 API，而是通过浏览器自动化操作已登录的 Gemini 网页，把网页版额度接到本地工具里。使用前请确认你能接受下面几点：
+
+- **账号风险**：网页自动化可能违反 Google 的服务条款或触发风控，账号可能被限流、要求验证，甚至被暂停。请勿用主力账号或工作账号冒险；也不要靠轮换多个账号来绕过额度或限制。
+- **数据去向**：提示词、对话和相关代码会发送给 Google，并可能保存在 Gemini 历史记录中。不要发送密码、API Key、令牌、私人文件或其他敏感信息。
+- **稳定性**：它依赖 Gemini 网页当前的页面结构。Google 改版、改登录流程或改模型入口时，插件可能随时失效，需要等适配；不适合作为生产环境或关键工作的唯一通道。需要稳定服务时，请优先使用 Gemini 官方 API。
+- **模型名称**：`gemini-4-hydrogen`、`gemini-4-neon`、`gemini-4-carbon` 等是本项目给网页选项起的本地别名，不代表 Google 官方 API 中存在同名模型，实际模型以 Gemini 网页当前选择为准。
+- **额度边界**：切换到网页版用的是 Gemini App 的额度，不会给 Antigravity 充值；两个额度的计算方式、限制和可用性都可能随时变化。
+
+> English summary: this is an unofficial plugin, not the Gemini API. It automates the logged-in Gemini web app, so prompts and code go to Google and may stay in Gemini history. Web automation can put the Google account at risk, the bridge can break whenever Google changes the page, and the `gemini-4-*` names are local aliases for web options, not official API model names. For production or critical work, prefer the official Gemini API.
+
 ## License
 
 MIT
