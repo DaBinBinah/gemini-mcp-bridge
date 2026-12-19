@@ -21,9 +21,28 @@ import {
 } from "../lib/translator.mjs"
 import { startServer } from "../server.mjs"
 import { parseGenaiRequest } from "../lib/genai.mjs"
-import { buildPollScript, buildSubmitScript, isMcpPermissionPrompt, matchGeminiWebMode, parseGeminiUsagePayload } from "../lib/browser-driver.mjs"
+import { createDomOutput, buildPollScript, buildSubmitScript, isMcpPermissionPrompt, matchGeminiWebMode, parseGeminiUsagePayload } from "../lib/browser-driver.mjs"
 import { verifiedResults } from "../lib/dot-session.mjs"
 import { readProjectFile, reviewEdit } from "../lib/dot-files.mjs"
+
+test("DOM errors fail only on a stable full match and never stream the placeholder", () => {
+  const reply = "I seem to be encountering an error. Can I try something else for you?"
+  const chunks = []
+  const emit = createDomOutput((delta) => chunks.push(delta))
+  for (let i = 1; i <= reply.length; i++) emit(reply.slice(0, i))
+  const expected = { httpStatus: 502, code: "gemini_web_error" }
+  assert.throws(() => emit(reply, true), expected)
+  assert.throws(() => createDomOutput()(reply.replace(" Can", "\n  Can"), true), expected)
+  assert.deepEqual(chunks, [])
+
+  const answer = createDomOutput((delta) => chunks.push(delta))
+  answer(reply)
+  answer(reply + " — example")
+  answer(reply + " — example only", true)
+  assert.deepEqual(chunks, [reply + " — example", " only"])
+  createDomOutput((delta) => chunks.push(delta))("I seem", true)
+  assert.equal(chunks.at(-1), "I seem")
+})
 
 test("Only explicit project files can be proposed and previewed; decline, stale and ambiguous edits fail closed", async () => {
   const dir = makeTempDir()
