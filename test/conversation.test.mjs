@@ -140,13 +140,15 @@ const DROP = Symbol("drop")
 
 function simulatedGemini() {
   const sim = { url: "https://gemini.google.com/app", chats: new Map(), typed: [], navigations: [], nextId: 1, pendingGen: 0, uploads: [], chips: 0 }
-  const chatId = () => /\/app\/([\w-]+)/.exec(sim.url)?.[1]
+  const chatId = () => /\/app\/([\w-]+)/.exec(sim.url)?.[1] || (sim.temp ? "temp" : undefined)
   const count = () => sim.chats.get(chatId())?.length || 0
   sim.handle = (method, params) => {
     if (method === "Page.navigate") {
       sim.navigations.push(params.url)
       const id = /\/app\/([\w-]+)/.exec(params.url)?.[1]
       sim.url = id && !sim.chats.has(id) ? "https://gemini.google.com/app" : params.url
+      sim.temp = false
+      sim.chats.delete("temp")
       return {}
     }
     if (method !== "Runtime.evaluate") return {}
@@ -167,6 +169,13 @@ function simulatedGemini() {
       return { result: { value: { chips: sim.chips, state: "ready" } } }
     }
     if (script === "location.href") return { result: { value: sim.url } }
+    if (script.includes("开启临时对话")) {
+      const want = /const want = true;/.test(script)
+      ;(sim.toggles ||= []).push(want)
+      const state = sim.temp === want ? "already" : "switched"
+      sim.temp = want
+      return { result: { value: { state } } }
+    }
     if (script.includes("isGemini")) {
       return { result: { value: { isGemini: true, isLogin: false, hasInput: true, url: sim.url, responseCount: count() } } }
     }
@@ -178,6 +187,7 @@ function simulatedGemini() {
     }
     if (script.includes("findSend")) {
       const text = JSON.parse(/const text = ("(?:[^"\\]|\\.)*");/.exec(script)[1])
+      if (sim.temp && !sim.chats.has("temp")) sim.chats.set("temp", [])
       if (!chatId()) {
         const id = `chat${String(sim.nextId++).padStart(4, "0")}`
         sim.chats.set(id, [])
@@ -364,4 +374,39 @@ test("Driver uploads only the attachments of the turns it types and passes the t
   assert.notEqual(sim.uploads[1][0], sim.uploads[0][0])
   assert.equal(sim.typed[2].chat, sim.typed[0].chat)
   assert.deepEqual(levels, ["high", "high", "high"])
+})
+
+test("Antigravity's search request goes to a temporary chat at low thinking and leaves the conversation alone", { timeout: 60_000 }, async (t) => {
+  const sim = simulatedGemini()
+  sim.reply = (text) => (text.includes("search engine bot") ? "Beijing: sunny, -4°C" : text.includes("[Tool Result]") ? "Done." : '<client_tool_call id="c1" name="read_file">{"path":"a.js"}</client_tool_call>')
+  const driver = driverFor(sim, t)
+  const efforts = []
+  const runPrompt = driver.runPrompt.bind(driver)
+  driver.runPrompt = (text, opts) => (efforts.push([opts.effort, opts.temporaryChat === true, opts.conversation]), runPrompt(text, opts))
+  const run = async (body) => (await executeProtocolRequest(parseChatRequest(body), driver, { mode: "dom", timeoutMs: 20_000 })).json()
+
+  await run({ ...chatBody([{ role: "user", content: "task A" }]), reasoning_effort: "high" })
+  const chatA = sim.typed[0].chat
+  const started = Date.now()
+  const search = await run({
+    model: "gemini-mcp-bridge/gemini-web-auto",
+    reasoning_effort: "medium",
+    messages: [
+      { role: "system", content: "You are a search engine bot. You will be given a query from a user. Your task is to search the web." },
+      { role: "user", content: "北京 天气预报" },
+    ],
+  })
+  assert.equal(search.choices[0].message.content, "Beijing: sunny, -4°C")
+  assert.ok(Date.now() - started < 4000, "a temporary chat has no URL to wait for")
+  assert.equal(sim.typed[1].chat, "temp")
+  assert.deepEqual(efforts[1].slice(0, 2), ["low", true])
+  assert.equal(efforts[1][2], undefined)
+
+  // Back to A in its own chat; a new conversation after that gets a normal chat.
+  await run(chatBody([{ role: "user", content: "task A" }, toolCall("c1", "a.js"), toolResult("c1", "x")]))
+  assert.equal(sim.typed[2].chat, chatA)
+  await run(chatBody([{ role: "user", content: "task B" }]))
+  assert.notEqual(sim.typed[3].chat, "temp")
+  assert.notEqual(sim.typed[3].chat, chatA)
+  assert.deepEqual(sim.toggles, [false, true, false])
 })
