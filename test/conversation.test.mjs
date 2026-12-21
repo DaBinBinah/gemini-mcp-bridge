@@ -202,8 +202,14 @@ function driverFor(sim, t, dataDir = null) {
       super()
       queueMicrotask(() => this.dispatchEvent(new Event("open")))
     }
-    close() {}
+    // Like a real socket: once closed it never answers again and in-flight calls fail.
+    close() {
+      if (this.readyState === 3) return
+      this.readyState = 3
+      queueMicrotask(() => this.dispatchEvent(new Event("close")))
+    }
     send(message) {
+      if (this.readyState !== 1) return
       const { id, method, params } = JSON.parse(message)
       const result = sim.handle(method, params)
       if (result === DROP) {
@@ -211,7 +217,9 @@ function driverFor(sim, t, dataDir = null) {
         queueMicrotask(() => this.dispatchEvent(new Event("close")))
         return
       }
-      queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ id, result }) })))
+      queueMicrotask(() => {
+        if (this.readyState === 1) this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ id, result }) }))
+      })
     }
   }
   const original = globalThis.WebSocket
