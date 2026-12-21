@@ -3,6 +3,7 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 import {
   DEFAULT_LOCAL_HOST,
   DEFAULT_LOCAL_PORT,
+  DEFAULT_MCP_PORT,
   DEFAULT_MODELS,
   NPM_CHAT,
   PROVIDER_ID,
@@ -17,6 +18,7 @@ import {
   parseChatRequest,
   parseResponsesRequest,
 } from "./lib/translator.mjs"
+import { numberOption, servicePorts } from "./lib/options.mjs"
 import { defaultDataDir, StateStore } from "./lib/store.mjs"
 import { GeminiBrowserDriver } from "./lib/browser-driver.mjs"
 
@@ -56,8 +58,15 @@ function getBoolOption(magpie, key, fallback = false) {
 }
 
 function getNumberOption(magpie, key, fallback) {
-  const n = Number(getOption(magpie, key, fallback))
-  return Number.isFinite(n) && n > 0 ? n : fallback
+  return numberOption(getOption(magpie, key, undefined), fallback)
+}
+
+function getServicePorts(magpie, pluginOptions = {}) {
+  return servicePorts(
+    (key) => getOption(magpie, key, undefined),
+    pluginOptions,
+    { port: DEFAULT_LOCAL_PORT, mcpPort: DEFAULT_MCP_PORT },
+  )
 }
 
 async function probeExistingGateway(port) {
@@ -73,7 +82,7 @@ async function probeExistingGateway(port) {
   }
 }
 
-function ensureLocalService(port, { autoStartTunnel = false } = {}) {
+function ensureLocalService(port, { mcpPort = null, autoStartTunnel = false } = {}) {
   if (!localServerPromise) {
     localServerPromise = (async () => {
       if (await probeExistingGateway(port)) {
@@ -82,6 +91,7 @@ function ensureLocalService(port, { autoStartTunnel = false } = {}) {
       const m = await import(pathToFileURL(path.join(HERE, "server.mjs")).href)
       const svc = await m.startServer({
         port,
+        mcpPort,
         autoStartTunnel,
         silentOnBusy: true,
         releaseOnStdinEnd: Boolean(process.versions?.bun || process.env.MAGPIE_PLUGIN_HOST),
@@ -117,11 +127,11 @@ function watchLocalService(magpie, pluginOptions) {
   let seenOn = false
   const tick = async () => {
     const wanted = isLocalProxyEnabled(magpie, pluginOptions)
-    const port = getNumberOption(magpie, "port", pluginOptions?.port || DEFAULT_LOCAL_PORT)
+    const { port, mcpPort } = getServicePorts(magpie, pluginOptions)
     const autoTunnel = getBoolOption(magpie, "auto_tunnel", false)
     if (wanted) {
       seenOn = true
-      await ensureLocalService(port, { autoStartTunnel: autoTunnel })
+      await ensureLocalService(port, { mcpPort, autoStartTunnel: autoTunnel })
     } else if (seenOn && localServerPromise) {
       await stopLocalService()
     }
@@ -229,9 +239,9 @@ export const GeminiWebBridgePlugin = async (input = {}, options = {}) => {
           return { error: "Quota card is available in local Chrome mode", windows: [] }
         }
         const localProxyEnabled = isLocalProxyEnabled(magpie, options)
-        const port = getNumberOption(magpie, "port", options?.port || DEFAULT_LOCAL_PORT)
+        const { port, mcpPort } = getServicePorts(magpie, options)
         if (localProxyEnabled) {
-          const svc = await ensureLocalService(port)
+          const svc = await ensureLocalService(port, { mcpPort })
           if (svc?.driver && typeof svc.driver.getUsage === "function") {
             return svc.driver.getUsage()
           }
@@ -272,7 +282,7 @@ export const GeminiWebBridgePlugin = async (input = {}, options = {}) => {
 
             // Read options dynamically on every request (never cached at plugin init)
             const localProxyEnabled = isLocalProxyEnabled(magpie, options)
-            const port = getNumberOption(magpie, "port", options?.port || DEFAULT_LOCAL_PORT)
+            const { port, mcpPort } = getServicePorts(magpie, options)
             const bridgeModeOption = getOption(magpie, "bridge_mode", undefined)
             const toolBridge = getBoolOption(magpie, "tool_bridge", true)
             const autoTunnel = getBoolOption(magpie, "auto_tunnel", false)
@@ -289,7 +299,7 @@ export const GeminiWebBridgePlugin = async (input = {}, options = {}) => {
             let activeDriver = null
             let activeStore = null
             if (localProxyEnabled) {
-              const svc = await ensureLocalService(port, { autoStartTunnel: autoTunnel })
+              const svc = await ensureLocalService(port, { mcpPort, autoStartTunnel: autoTunnel })
               if (svc?.reused) {
                 const target = `http://${DEFAULT_LOCAL_HOST}:${port}${reqPathname}`
                 const localApiKey = new StateStore().get().apiKey
