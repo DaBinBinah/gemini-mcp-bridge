@@ -1332,3 +1332,75 @@ test("Gemini citation markers are stripped in stream/non-stream, malformed tool 
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test("Poll script reads replies from the redesigned Gemini Web UI and ignores the thinking card", () => {
+  const poll = (nodes) => {
+    const document = {
+      head: { appendChild() {} },
+      createElement: () => ({ remove() {} }),
+      querySelector: () => null,
+      querySelectorAll: (sel) => nodes[sel] || [],
+    }
+    return new Function("document", `return ${buildPollScript()}`)(document)
+  }
+  const turn = (status, text) => ({
+    getAttribute: (name) => (name === "data-turn-status" ? status : null),
+    querySelector: (sel) => (sel === "[data-model-response-turn-id]" && text != null ? { innerText: text } : null),
+  })
+  const redesigned = '[data-test-id="model-response"]'
+
+  const thinking = poll({ [redesigned]: [turn("settled", "old reply"), turn("streaming", null)] })
+  assert.equal(thinking.responseCount, 2)
+  assert.equal(thinking.generating, true)
+  assert.equal(thinking.latestText, "")
+
+  const settled = poll({ [redesigned]: [turn("settled", "old reply"), turn("settled", " OK\n")] })
+  assert.equal(settled.responseCount, 2)
+  assert.equal(settled.generating, false)
+  assert.equal(settled.latestText, "OK")
+
+  const legacy = poll({
+    "model-response .markdown, model-response message-content, .model-response-text, message-content": [{ innerText: "legacy" }],
+  })
+  assert.equal(legacy.responseCount, 1)
+  assert.equal(legacy.latestText, "legacy")
+})
+
+test("Gemini Web progress lines stream as reasoning, never as answer text", async () => {
+  const poll = (line) => {
+    const turn = {
+      getAttribute: () => "streaming",
+      querySelector: (sel) => (sel === '[data-testid="chat-thought-card"]' ? { innerText: line } : null),
+    }
+    const document = {
+      querySelector: () => null,
+      querySelectorAll: (sel) => (sel === '[data-test-id="model-response"]' ? [turn] : []),
+    }
+    return new Function("document", `return ${buildPollScript()}`)(document)
+  }
+  for (const placeholder of ["正在思考…", "Thinking...", "Thinking…", ""]) assert.equal(poll(placeholder).thinkingText, "")
+  assert.equal(poll("Calculating bill split").thinkingText, "Calculating bill split")
+  assert.equal(poll("Calculating bill split").latestText, "")
+
+  const driver = {
+    async runPrompt(_prompt, { onThinking, onDelta }) {
+      onThinking("Calculating bill split")
+      onDelta("OK")
+      return { text: "OK", transport: "dom" }
+    },
+  }
+  const events = async (parsed) =>
+    (await (await executeProtocolRequest(parsed, driver, { mode: "dom" })).text())
+      .split("\n\n")
+      .filter((l) => l.startsWith("data: {"))
+      .map((l) => JSON.parse(l.slice(6)))
+
+  const chat = await events(parseChatRequest({ model: "gemini-web-auto", stream: true, messages: [{ role: "user", content: "hi" }] }))
+  const deltas = chat.map((e) => e.choices[0].delta)
+  assert.equal(deltas.map((d) => d.reasoning_content || "").join(""), "Calculating bill split\n")
+  assert.equal(deltas.map((d) => d.content || "").join(""), "OK")
+
+  const genai = await events(parseGenaiRequest({ contents: [{ role: "user", parts: [{ text: "hi" }] }] }, "gemini-web-auto", true))
+  const parts = genai.flatMap((e) => e.candidates[0].content.parts)
+  assert.deepEqual(parts, [{ text: "Calculating bill split\n", thought: true }, { text: "OK" }])
+})
