@@ -14,6 +14,7 @@ import { SandboxedMcpServer } from "../lib/mcp-server.mjs"
 import { CitationStreamFilter, ToolCallStreamSplitter, extractToolCallsFromText, stripGeminiCitations } from "../lib/tool-bridge.mjs"
 import {
   buildPromptText,
+  claimsToolLimit,
   executeProtocolRequest,
   parseAnthropicRequest,
   parseChatRequest,
@@ -21,7 +22,7 @@ import {
 } from "../lib/translator.mjs"
 import { startServer } from "../server.mjs"
 import { parseGenaiRequest } from "../lib/genai.mjs"
-import { createDomOutput, buildPollScript, buildSubmitScript, isMcpPermissionPrompt, matchGeminiWebMode, parseGeminiUsagePayload } from "../lib/browser-driver.mjs"
+import { createDomOutput, submitTimeoutMs, buildPollScript, buildSubmitScript, isMcpPermissionPrompt, matchGeminiWebMode, parseGeminiUsagePayload } from "../lib/browser-driver.mjs"
 import { verifiedResults } from "../lib/dot-session.mjs"
 import { readProjectFile, reviewEdit } from "../lib/dot-files.mjs"
 import { numberOption, servicePorts } from "../lib/options.mjs"
@@ -43,6 +44,60 @@ test("DOM errors fail only on a stable full match and never stream the placehold
   assert.deepEqual(chunks, [reply + " — example", " only"])
   createDomOutput((delta) => chunks.push(delta))("I seem", true)
   assert.equal(chunks.at(-1), "I seem")
+})
+
+test("Other canned Gemini failure replies fail too, and long prompts get a longer submit window", () => {
+  for (const reply of ["Something went wrong.", "I’m having a hard time fulfilling your request. Can I help you with something else instead?", "我只是一个语言模型，理解不了这个问题，因此没法帮上忙。"]) {
+    const chunks = []
+    const emit = createDomOutput((delta) => chunks.push(delta))
+    for (let i = 1; i <= reply.length; i += 3) emit(reply.slice(0, i))
+    assert.throws(() => emit(reply, true), { code: "gemini_web_error" })
+    assert.deepEqual(chunks, [])
+  }
+  const chunks = []
+  const emit = createDomOutput((delta) => chunks.push(delta))
+  emit("Something went wrong.")
+  emit("Something went wrong. Here is why: the file is empty.", true)
+  assert.deepEqual(chunks, ["Something went wrong. Here is why: the file is empty."])
+  assert.equal(submitTimeoutMs(14), 11_500)
+  assert.ok(submitTimeoutMs(100_000) >= 40_000)
+  assert.equal(submitTimeoutMs(5_000_000), 120_000)
+})
+
+test("Tool calls get a missing toolSummary filled in, and a 'tools used up' reply is corrected once", async () => {
+  const tools = [
+    { type: "function", function: { name: "run_command", parameters: { type: "object", properties: { CommandLine: { type: "string" }, toolSummary: { type: "string" } }, required: ["CommandLine", "toolSummary"] } } },
+    { type: "function", function: { name: "view_file", parameters: { type: "object", properties: { path: { type: "string" } }, required: ["path"] } } },
+  ]
+  const parsed = () => parseChatRequest({ model: "gemini-4-helium", messages: [{ role: "user", content: "list files" }], tools })
+  const res = await executeProtocolRequest(parsed(), {
+    async runPrompt() {
+      return { text: '<client_tool_call id="a" name="run_command">{"CommandLine":"ls"}</client_tool_call><client_tool_call id="b" name="view_file">{"path":"x"}</client_tool_call>' }
+    },
+  })
+  const calls = (await res.json()).choices[0].message.tool_calls
+  assert.deepEqual(JSON.parse(calls[0].function.arguments), { CommandLine: "ls", toolSummary: "Run command" })
+  assert.deepEqual(JSON.parse(calls[1].function.arguments), { path: "x" })
+
+  assert.ok(claimsToolLimit("抱歉，本轮工具调用次数已用完，请回复继续。"))
+  assert.ok(claimsToolLimit("I have reached the tool call limit for this turn."))
+  assert.ok(!claimsToolLimit("这个工具可以列出文件。"))
+
+  const prompts = []
+  const limited = await executeProtocolRequest(parsed(), {
+    async runPrompt(prompt, opts) {
+      prompts.push({ prompt, opts })
+      if (prompts.length === 1) return { text: "工具调用额度已用完，请回复「继续」。", chatUrl: "https://gemini.google.com/app/abc" }
+      return { text: '<client_tool_call id="c" name="run_command">{"CommandLine":"ls","toolSummary":"List"}</client_tool_call>' }
+    },
+  })
+  const fixed = (await limited.json()).choices[0]
+  assert.equal(prompts.length, 2)
+  assert.match(prompts[1].prompt, /no limit/)
+  assert.equal(prompts[1].opts.isNewConversation, false)
+  assert.equal(prompts[1].opts.conversation.url, "https://gemini.google.com/app/abc")
+  assert.equal(fixed.finish_reason, "tool_calls")
+  assert.equal(fixed.message.tool_calls[0].function.name, "run_command")
 })
 
 test("Only explicit project files can be proposed and previewed; decline, stale and ambiguous edits fail closed", async () => {
@@ -1005,9 +1060,9 @@ test("Direct DOM compacts huge Antigravity system/tool prompts while preserving 
     tools: bigTools,
   })
   const full = buildPromptText(parsed, { toolBridge: true })
-  const compact = buildPromptText(parsed, { toolBridge: true, maxChars: 12_000 })
+  const compact = buildPromptText(parsed, { toolBridge: true, maxChars: 12_500 })
   assert.ok(full.length > 30_000)
-  assert.ok(compact.length <= 12_000)
+  assert.ok(compact.length <= 12_500)
   assert.ok(compact.includes("[User]\n你好"))
   assert.ok(compact.includes('"name":"tool_0"'))
 
@@ -1019,7 +1074,8 @@ test("Direct DOM compacts huge Antigravity system/tool prompts while preserving 
     },
   })
   assert.equal(seenOpts.isNewConversation, true)
-  assert.ok(seenOpts.domPromptText.length <= 24_000)
+  // Nothing to trim at this size: Gemini Web gets the whole prompt, tool specs included.
+  assert.equal(seenOpts.domPromptText, full)
   assert.ok(seenOpts.domPromptText.includes("[User]\n你好"))
   assert.ok(seenOpts.domPromptText.includes('"items":{"type":"object"'))
   assert.ok(seenOpts.domPromptText.includes('"$ref":"#/$defs/Target"'))
