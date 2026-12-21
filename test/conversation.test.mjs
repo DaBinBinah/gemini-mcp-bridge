@@ -134,6 +134,8 @@ test("Stale-gateway helpers: unprefixed routes are forwarded under /v1 and old g
 
 // ---- Driver against a simulated Gemini tab ------------------------------------------------
 
+const DROP = Symbol("drop")
+
 function simulatedGemini() {
   const sim = { url: "https://gemini.google.com/app", chats: new Map(), typed: [], navigations: [], nextId: 1, pendingGen: 0 }
   const chatId = () => /\/app\/([\w-]+)/.exec(sim.url)?.[1]
@@ -147,6 +149,11 @@ function simulatedGemini() {
     }
     if (method !== "Runtime.evaluate") return {}
     const script = params.expression
+    // The new Gemini app drops the DevTools socket when a blank chat gets its id.
+    if (sim.dropNext && !script.includes("findSend")) {
+      sim.dropNext = false
+      return DROP
+    }
     if (script === "location.href") return { result: { value: sim.url } }
     if (script.includes("isGemini")) {
       return { result: { value: { isGemini: true, isLogin: false, hasInput: true, url: sim.url, responseCount: count() } } }
@@ -164,6 +171,7 @@ function simulatedGemini() {
         sim.chats.set(id, [])
         sim.url = `https://gemini.google.com/app/${id}`
       }
+      if (sim.dropOnNewChat && sim.chats.get(chatId()).length === 0) sim.dropNext = true
       sim.typed.push({ chat: chatId(), text })
       sim.chats.get(chatId()).push(sim.reply ? sim.reply(text) : `reply ${sim.typed.length}`)
       sim.pendingGen = 1
@@ -186,6 +194,11 @@ function driverFor(sim, t, dataDir = null) {
     send(message) {
       const { id, method, params } = JSON.parse(message)
       const result = sim.handle(method, params)
+      if (result === DROP) {
+        this.readyState = 3
+        queueMicrotask(() => this.dispatchEvent(new Event("close")))
+        return
+      }
       queueMicrotask(() => this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify({ id, result }) })))
     }
   }
@@ -239,4 +252,19 @@ test("Driver pins each client conversation to its own Gemini chat and types only
   assert.notEqual(last.chat, chatA)
   assert.match(last.text, /You are Antigravity/)
   assert.match(last.text, /now b\.js/)
+})
+
+test("Driver survives Chrome dropping the DevTools socket when a new chat gets its id", { timeout: 30_000 }, async (t) => {
+  const sim = simulatedGemini()
+  sim.dropOnNewChat = true
+  sim.reply = (text) => (text.includes("[Tool Result]") ? "Done." : '<client_tool_call id="c1" name="read_file">{"path":"a.js"}</client_tool_call>')
+  const driver = driverFor(sim, t)
+  const run = async (messages) => (await executeProtocolRequest(parseChatRequest(chatBody(messages)), driver, { mode: "dom", timeoutMs: 15_000 })).json()
+
+  const a1 = await run([{ role: "user", content: "task A" }])
+  assert.equal(a1.choices[0].message.tool_calls[0].function.name, "read_file")
+  const a2 = await run([{ role: "user", content: "task A" }, toolCall("c1", "a.js"), toolResult("c1", "contents of a.js")])
+  assert.equal(a2.choices[0].message.content, "Done.")
+  assert.equal(sim.typed[1].chat, sim.typed[0].chat)
+  assert.match(sim.typed[1].text, /^\[Tool Result\]/)
 })
