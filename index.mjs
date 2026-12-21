@@ -6,6 +6,7 @@ import {
   DEFAULT_MCP_PORT,
   DEFAULT_MODELS,
   NPM_CHAT,
+  PACKAGE_VERSION,
   PROVIDER_ID,
   PROVIDER_NAME,
   toConfigModel,
@@ -18,7 +19,7 @@ import {
   parseChatRequest,
   parseResponsesRequest,
 } from "./lib/translator.mjs"
-import { numberOption, servicePorts } from "./lib/options.mjs"
+import { forwardPath, numberOption, servicePorts } from "./lib/options.mjs"
 import { defaultDataDir, StateStore } from "./lib/store.mjs"
 import { GeminiBrowserDriver } from "./lib/browser-driver.mjs"
 
@@ -74,19 +75,50 @@ async function probeExistingGateway(port) {
     const res = await fetch(`http://127.0.0.1:${port}/health`, {
       signal: AbortSignal.timeout(1200),
     })
-    if (!res.ok) return false
+    if (!res.ok) return null
     const data = await res.json().catch(() => null)
-    return Boolean(data?.ok && data?.service === PROVIDER_ID)
+    return data?.ok && data?.service === PROVIDER_ID ? data : null
   } catch {
-    return false
+    return null
   }
 }
+
+// After a plugin update the previous version's gateway can keep the port (it lives in a
+// long-running plugin host), so requests would hit old code — e.g. "Not found: /chat/completions"
+// from gateways older than 1.2.6. Ask it to step down (supported from 1.3.0 on) and take over.
+async function retireStaleGateway(port) {
+  try {
+    const apiKey = new StateStore().get().apiKey
+    const res = await fetch(`http://127.0.0.1:${port}/api/internal/retire`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+      body: "{}",
+      signal: AbortSignal.timeout(1500),
+    })
+    if (!res.ok) return false
+    for (let i = 0; i < 20; i++) {
+      await new Promise((r) => setTimeout(r, 150))
+      if (!(await probeExistingGateway(port))) return true
+    }
+  } catch {}
+  return false
+}
+
 
 function ensureLocalService(port, { mcpPort = null, autoStartTunnel = false } = {}) {
   if (!localServerPromise) {
     localServerPromise = (async () => {
-      if (await probeExistingGateway(port)) {
-        return { port, reused: true, stop: async () => {} }
+      const existing = await probeExistingGateway(port)
+      if (existing) {
+        const stale = existing.version && existing.version !== PACKAGE_VERSION
+        if (!stale || !(await retireStaleGateway(port))) {
+          if (stale) {
+            console.error(
+              `[${PROVIDER_ID}] gateway v${existing.version} from an older install still owns port ${port}; fully quit and reopen Magpie to load v${PACKAGE_VERSION}`,
+            )
+          }
+          return { port, reused: true, staleVersion: stale ? existing.version : null, stop: async () => {} }
+        }
       }
       const m = await import(pathToFileURL(path.join(HERE, "server.mjs")).href)
       const svc = await m.startServer({
@@ -301,12 +333,24 @@ export const GeminiWebBridgePlugin = async (input = {}, options = {}) => {
             if (localProxyEnabled) {
               const svc = await ensureLocalService(port, { mcpPort, autoStartTunnel: autoTunnel })
               if (svc?.reused) {
-                const target = `http://${DEFAULT_LOCAL_HOST}:${port}${reqPathname}`
+                const target = `http://${DEFAULT_LOCAL_HOST}:${port}${forwardPath(reqPathname)}`
                 const localApiKey = new StateStore().get().apiKey
                 const headers = new Headers(init?.headers || {})
                 if (localApiKey) headers.set("authorization", `Bearer ${localApiKey}`)
                 if (!headers.has("content-type")) headers.set("content-type", "application/json")
-                return globalThis.fetch(target, { ...init, headers, signal })
+                const forwarded = await globalThis.fetch(target, { ...init, headers, signal })
+                if (forwarded.status === 404 && svc.staleVersion) {
+                  return buildProtocolErrorResponse(
+                    "chat",
+                    Object.assign(
+                      new Error(
+                        `旧版本网关 v${svc.staleVersion} 仍占用端口 ${port}（当前插件 v${PACKAGE_VERSION}）。请完全退出 Magpie（⌘Q / Ctrl+Q）后重新打开。`,
+                      ),
+                      { httpStatus: 503, code: "stale_gateway" },
+                    ),
+                  )
+                }
+                return forwarded
               }
               if (!svc?.driver) {
                 return buildProtocolErrorResponse(

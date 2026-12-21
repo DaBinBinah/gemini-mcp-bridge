@@ -103,7 +103,7 @@ test("Direct DOM uploads the full UTF-8 bytes once, polls and closes only its ow
   await assert.rejects(driver.runPrompt("x".repeat(24_000)), /original path/)
   for (const mode of ["mcp", "auto"]) await assert.rejects(driver.runPrompt(prompt, { mode }), /original path/)
   const result = await driver.runPrompt(prompt, { mode: "dom", domPromptText: "short", timeoutMs: 6000 })
-  assert.deepEqual(result, { text: "ok", transport: "dom" })
+  assert.deepEqual({ text: result.text, transport: result.transport }, { text: "ok", transport: "dom" })
   assert.deepEqual(targets, [["Target.createTarget", { url, background: true }], ["Target.closeTarget", { targetId: "fresh" }]])
   assert.deepEqual([page.payloads, page.changes, page.clicks], [1, 1, 1])
   const [file] = page.input.files

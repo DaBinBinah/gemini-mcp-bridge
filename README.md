@@ -18,7 +18,7 @@
 
 ## 3 步快速开始
 
-1. **安装并登录插件**：在 Magpie「发现」搜索并安装 **`gemini-mcp-bridge`**（或运行 `magpie plugin add gemini-mcp-bridge@1.2.9`），登录时输入 `local`。
+1. **安装并登录插件**：在 Magpie「发现」搜索并安装 **`gemini-mcp-bridge`**（或运行 `magpie plugin add gemini-mcp-bridge@1.3.0`），登录时输入 `local`。
 2. **登录 Gemini 网页**：打开 Magpie 侧边栏的 **Gemini MCP Bridge**，点 **「打开 Gemini」**，在弹出的 Chrome 窗口登录你的 Google 账号（看到聊天输入框即可，无需开 MCP 隧道）。
 3. **在 Antigravity 里启用**：打开 Magpie 左侧 **Agent → Antigravity**（注意不是 Antigravity CLI），打开开关并选择模型，再按 **Ctrl+Q（Windows）/ ⌘Q（macOS）完全退出** Antigravity 重开即可使用：
    - `gemini-web-auto` → 保持网页当前选择
@@ -46,9 +46,23 @@ Run `npm test` and `node --test test/text-attachment.test.mjs` for the upstream 
 
 原生接口支持模型列表、文本对话、SSE 流式回复和函数调用，不是完整的 Gemini API。实际模型以 Gemini 网页当前选择为准，不支持上传附件或控制采样参数。
 
-默认 Agent 的工具说明过长时，网页可能截断请求。把 [web-editor 示例](https://github.com/DaBinBinah/gemini-mcp-bridge/blob/v1.2.9/examples/web-editor/agent.md) 放在项目的 `.agents/agents/web-editor/agent.md`，在 Antigravity 中选择 `web-editor`。该示例只开放读取和修改文件，关闭命令执行，并关闭默认提示组件以避免提示词过长；项目内容可能发送至 Google。建议先在样例项目中试用。
+默认 Agent 的工具说明过长时，网页可能截断请求。把 [web-editor 示例](https://github.com/DaBinBinah/gemini-mcp-bridge/blob/v1.3.0/examples/web-editor/agent.md) 放在项目的 `.agents/agents/web-editor/agent.md`，在 Antigravity 中选择 `web-editor`。该示例只开放读取和修改文件，关闭命令执行，并关闭默认提示组件以避免提示词过长；项目内容可能发送至 Google。建议先在样例项目中试用。
 
 Windows 首次安装 Magpie 时，如果安装器提示缺少 Microsoft Edge WebView2 Runtime，需要先安装 WebView2 Runtime 再重新运行 Magpie 安装器。
+
+## 常见问题
+
+**Antigravity 报 503「This model is currently experiencing high demand」，Magpie 诊断写着「由 Google Gemini 提供」？**
+这次请求**没有经过本插件**，而是发给了 Google 官方 API（免费账号高峰期常见 503）。在 Magpie 打开 **Agent → Antigravity**，模型要选 **Gemini MCP Bridge** 分组里、以 `gemini-mcp-bridge/` 开头的那几个（如 `gemini-mcp-bridge/gemini-web-auto`），不要选「Google Gemini」分组的同名模型，然后按 ⌘Q / Ctrl+Q 完全退出 Antigravity 再重开。走插件时，诊断里的提供方应显示为 Gemini MCP Bridge。
+
+**报错 `Not found: /chat/completions (HTTP 404)`？**
+多半是升级后旧版本的本地网关还占着 14328 端口。1.3.0 起新版本会自动让旧网关退出；从 1.2.x 升级的这一次，请**完全退出 Magpie（⌘Q / Ctrl+Q）再打开**一次。
+
+**登录插件后看不到模型？**
+先完全退出 Magpie 重开，再到 **Agent → Antigravity** 的模型下拉里找 **Gemini MCP Bridge** 分组。插件只提供模型，不需要另外添加供应商。
+
+**Gemini 网页历史里冒出很多对话 / 两个任务串到一个对话里？**
+1.3.0 起，每个 Antigravity 对话固定对应一个 Gemini 对话：第一轮发送完整上下文，之后只发送新增的工具结果和消息，不再每轮重复输入整段提示词，也不会和别的任务共用对话。Antigravity 另外发来的「生成对话标题」请求由插件在本地直接生成，不再占用 Gemini 网页和额度。对话被删除或上下文被客户端压缩时，插件会自动新开对话并重新发送完整上下文。
 
 ## Gemini 指挥 Dot（实验性命令行功能）
 
@@ -58,8 +72,8 @@ Windows 首次安装 Magpie 时，如果安装器提示缺少 Microsoft Edge Web
 2. 安装 Codex CLI 和 Node.js 22 或更新版，在项目目录执行下列命令。默认连接 `127.0.0.1:3425`，自定义端口加 `--port 端口号`。仅支持本机无需额外密钥的 Magpie 网关。
 
 ```bash
-npx --package=gemini-mcp-bridge@1.2.9 gemini-dot --file src/calc.js '检查边界条件' '设计两个单元测试'
-npx --package=gemini-mcp-bridge@1.2.9 gemini-dot --edit src/calc.js '将 double 函数修正为返回输入的两倍'
+npx --package=gemini-mcp-bridge@1.3.0 gemini-dot --file src/calc.js '检查边界条件' '设计两个单元测试'
+npx --package=gemini-mcp-bridge@1.3.0 gemini-dot --edit src/calc.js '将 double 函数修正为返回输入的两倍'
 ```
 
 每次传 1～2 个独立任务。父模型为 `gemini-mcp-bridge/gemini-web-auto`，由它向 `dot-review`（`codex-aeon/gpt-6.3-astra`）派单。每轮使用新的后台 Gemini 对话，关闭标签页不会删除网页历史。脚本只接受本次 Codex 记录里匹配角色、模型和任务名的最终消息；结果缺失时报错，Gemini 汇总仅供参考，以子任务原文为准。

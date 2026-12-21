@@ -228,6 +228,22 @@ export async function startServer({
       return
     }
 
+    // A newer plugin version asks this (older) gateway to step down so it can bind the port.
+    // Only callers that can read the shared state file (same user, same machine) know the key.
+    if (req.method === "POST" && pathname === "/api/internal/retire") {
+      const auth = String(req.headers.authorization || "")
+      const token = auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : ""
+      if (origin || !timingSafeEquals(token, store.get().apiKey)) {
+        return sendJson(res, 403, { error: { message: "Forbidden", type: "forbidden" } })
+      }
+      sendJson(res, 200, { ok: true, version: PACKAGE_VERSION })
+      setTimeout(() => {
+        stop().catch(() => {})
+        server.closeIdleConnections?.()
+      }, 50)
+      return
+    }
+
     // Health check (public to loopback & Magpie sandboxed panel)
     if (req.method === "GET" && pathname === "/health") {
       return sendJson(
