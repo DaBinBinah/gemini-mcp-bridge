@@ -6,9 +6,11 @@ import test from "node:test"
 import { ConversationIndex, isChatUrl } from "../lib/conversation.mjs"
 import { GeminiBrowserDriver } from "../lib/browser-driver.mjs"
 import { isTitleRequest, makeLocalTitle } from "../lib/local-title.mjs"
-import { forwardPath } from "../lib/options.mjs"
+import { forwardPath, readEffort } from "../lib/options.mjs"
+import { MAX_FILES_PER_PROMPT, pickFiles } from "../lib/file-attachment.mjs"
+import { parseGenaiRequest } from "../lib/genai.mjs"
 import { StateStore } from "../lib/store.mjs"
-import { executeProtocolRequest, parseChatRequest, parseResponsesRequest } from "../lib/translator.mjs"
+import { executeProtocolRequest, parseAnthropicRequest, parseChatRequest, parseResponsesRequest } from "../lib/translator.mjs"
 import { startServer } from "../server.mjs"
 
 const TOOLS = [{ type: "function", function: { name: "read_file", parameters: { type: "object", properties: { path: { type: "string" } } } } }]
@@ -137,7 +139,7 @@ test("Stale-gateway helpers: unprefixed routes are forwarded under /v1 and old g
 const DROP = Symbol("drop")
 
 function simulatedGemini() {
-  const sim = { url: "https://gemini.google.com/app", chats: new Map(), typed: [], navigations: [], nextId: 1, pendingGen: 0 }
+  const sim = { url: "https://gemini.google.com/app", chats: new Map(), typed: [], navigations: [], nextId: 1, pendingGen: 0, uploads: [], chips: 0 }
   const chatId = () => /\/app\/([\w-]+)/.exec(sim.url)?.[1]
   const count = () => sim.chats.get(chatId())?.length || 0
   sim.handle = (method, params) => {
@@ -153,6 +155,16 @@ function simulatedGemini() {
     if (sim.dropNext && !script.includes("findSend")) {
       sim.dropNext = false
       return DROP
+    }
+    if (script.includes("uploader-file-preview")) {
+      const [, action, arg] = /\)\((".*?"), (.*)\)$/s.exec(script)
+      if (JSON.parse(action) === "select") {
+        const files = JSON.parse(arg)
+        sim.uploads.push(files.map((f) => f.name))
+        sim.chips = files.length
+        return { result: { value: { selected: files.length, unsupported: [], before: 0 } } }
+      }
+      return { result: { value: { chips: sim.chips, state: "ready" } } }
     }
     if (script === "location.href") return { result: { value: sim.url } }
     if (script.includes("isGemini")) {
@@ -267,4 +279,81 @@ test("Driver survives Chrome dropping the DevTools socket when a new chat gets i
   assert.equal(a2.choices[0].message.content, "Done.")
   assert.equal(sim.typed[1].chat, sim.typed[0].chat)
   assert.match(sim.typed[1].text, /^\[Tool Result\]/)
+})
+
+const PNG_A = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+const PNG_B = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+const imagePart = (b64) => ({ type: "image_url", image_url: { url: `data:image/png;base64,${b64}` } })
+
+test("Reasoning effort maps to the Gemini Web thinking level", () => {
+  assert.equal(readEffort({ reasoning_effort: "high" }), "high")
+  assert.equal(readEffort({ reasoning_effort: "xhigh" }), "high")
+  assert.equal(readEffort({ reasoning_effort: "minimal" }), "low")
+  assert.equal(readEffort({ reasoning: { effort: "medium" } }), "medium")
+  assert.equal(readEffort({ output_config: { effort: "max" } }), "high")
+  assert.equal(readEffort({ thinking: { type: "enabled", budget_tokens: 2048 } }), "low")
+  assert.equal(readEffort({ generationConfig: { thinkingConfig: { thinkingLevel: "HIGH" } } }), "high")
+  assert.equal(readEffort({ generationConfig: { thinkingConfig: { thinkingBudget: 8192 } } }), "medium")
+  assert.equal(readEffort({}), null)
+  assert.equal(readEffort({ reasoning_effort: "none" }), null)
+  assert.equal(parseChatRequest({ ...chatBody([{ role: "user", content: "x" }]), reasoning_effort: "high" }).effort, "high")
+})
+
+test("Images and files from every protocol become uploads with stable markers", () => {
+  const chat = parseChatRequest(chatBody([{ role: "user", content: [{ type: "text", text: "看这张图" }, imagePart(PNG_A)] }]))
+  const [file] = chat.turns[0].files
+  assert.equal(file.mime, "image/png")
+  assert.match(file.name, /^image-[0-9a-f]{10}\.png$/)
+  assert.equal(chat.turns[0].text, `看这张图\n[Attachment: ${file.name}]`)
+  // Same bytes, same name: the conversation fingerprint survives a resend.
+  assert.equal(parseChatRequest(chatBody([{ role: "user", content: [{ type: "text", text: "看这张图" }, imagePart(PNG_A)] }])).turns[0].files[0].name, file.name)
+
+  const pdf = parseChatRequest(chatBody([{ role: "user", content: [{ type: "file", file: { filename: "spec.pdf", file_data: "data:application/pdf;base64,JVBERi0x" } }] }]))
+  assert.deepEqual(pdf.turns[0].files.map((f) => [f.name, f.mime]), [["spec.pdf", "application/pdf"]])
+
+  const anth = parseAnthropicRequest({ messages: [{ role: "user", content: [{ type: "image", source: { type: "base64", media_type: "image/png", data: PNG_B } }, { type: "text", text: "what is this" }] }] })
+  assert.equal(anth.turns[0].files.length, 1)
+  const resp = parseResponsesRequest({ input: [{ role: "user", content: [{ type: "input_image", image_url: `data:image/png;base64,${PNG_A}` }] }] })
+  assert.equal(resp.turns[0].files[0].name, file.name)
+  const genai = parseGenaiRequest({ contents: [{ role: "user", parts: [{ text: "describe" }, { inlineData: { mimeType: "image/png", data: PNG_B } }] }] }, "gemini-4-neon")
+  assert.equal(genai.turns[0].files.length, 1)
+  assert.match(genai.turns[0].text, /\[Attachment: image-[0-9a-f]{10}\.png\]/)
+
+  const remote = parseChatRequest(chatBody([{ role: "user", content: [{ type: "image_url", image_url: { url: "https://example.com/a.png" } }] }]))
+  assert.equal(remote.turns[0].files, undefined)
+  assert.match(remote.turns[0].text, /\[Attachment URL: https:\/\/example\.com\/a\.png\]/)
+
+  const many = Array.from({ length: MAX_FILES_PER_PROMPT + 3 }, (_, i) => ({ files: [{ name: `f${i}.png`, bytes: 10 }] }))
+  const picked = pickFiles(many)
+  assert.equal(picked.files.length, MAX_FILES_PER_PROMPT)
+  assert.equal(picked.files.at(-1).name, `f${MAX_FILES_PER_PROMPT + 2}.png`)
+  assert.equal(picked.skipped, 3)
+})
+
+test("Driver uploads only the attachments of the turns it types and passes the thinking level", { timeout: 30_000 }, async (t) => {
+  const sim = simulatedGemini()
+  sim.reply = (text) => (text.includes("[Tool Result]") ? "Done." : '<client_tool_call id="c1" name="read_file">{"path":"a.js"}</client_tool_call>')
+  const driver = driverFor(sim, t)
+  const levels = []
+  driver._selectThinkingLevel = async (_s, effort) => levels.push(effort)
+  driver._selectModelIfNeeded = async () => ({})
+  const run = async (messages) =>
+    (await executeProtocolRequest(parseChatRequest({ ...chatBody(messages), model: "gemini-4-neon", reasoning_effort: "high" }), driver, { mode: "dom", timeoutMs: 15_000 })).json()
+
+  const u1 = { role: "user", content: [{ type: "text", text: "修这个界面" }, imagePart(PNG_A)] }
+  await run([u1])
+  assert.equal(sim.uploads.length, 1)
+  assert.match(sim.typed[0].text, /\[Attachment: image-[0-9a-f]{10}\.png\]/)
+
+  // Tool result turn: the chat already holds the first image, nothing is uploaded again.
+  await run([u1, toolCall("c1", "a.js"), toolResult("c1", "A")])
+  assert.equal(sim.uploads.length, 1)
+
+  // A new user turn with another screenshot uploads just that one, into the same chat.
+  await run([u1, toolCall("c1", "a.js"), toolResult("c1", "A"), { role: "assistant", content: "Done." }, { role: "user", content: [{ type: "text", text: "还有这里" }, imagePart(PNG_B)] }])
+  assert.equal(sim.uploads.length, 2)
+  assert.equal(sim.uploads[1].length, 1)
+  assert.notEqual(sim.uploads[1][0], sim.uploads[0][0])
+  assert.equal(sim.typed[2].chat, sim.typed[0].chat)
+  assert.deepEqual(levels, ["high", "high", "high"])
 })

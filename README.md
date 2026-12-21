@@ -64,6 +64,12 @@ Windows 首次安装 Magpie 时，如果安装器提示缺少 Microsoft Edge Web
 **Gemini 网页历史里冒出很多对话 / 两个任务串到一个对话里？**
 1.3.0 起，每个 Antigravity 对话固定对应一个 Gemini 对话：第一轮发送完整上下文，之后只发送新增的工具结果和消息，不再每轮重复输入整段提示词，也不会和别的任务共用对话。Antigravity 另外发来的「生成对话标题」请求由插件在本地直接生成，不再占用 Gemini 网页和额度。对话被删除或上下文被客户端压缩时，插件会自动新开对话并重新发送完整上下文。
 
+**在 Antigravity 选了 High，Gemini 网页上的思考等级却是「低」？**
+1.3.1 起，选 Helium / Neon / Carbon 时，插件会按请求里的思考强度同步网页「模式选择器 → 思考等级」：Low/Minimal → 低，Medium → 中，High/XHigh/Max → 高。选 `gemini-web-auto` 时保持网页当前设置，不做改动。
+
+**能发图片或文件吗？**
+1.3.1 起可以。对话里的图片（截图等）和 PDF、TXT、Markdown 等文件，会在输入提示词之前上传到 Gemini 输入框，提示词里在对应位置留下 `[Attachment: 文件名]` 标记。每条消息最多带 10 个附件，总大小不超过 40 MB；超出时保留最新的几个。已经在同一个 Gemini 对话里的附件不会重复上传。只给了网络链接的图片不会下载，模型只能看到链接文字。
+
 ## Gemini 指挥 Dot（实验性命令行功能）
 
 这是通过 Magpie 网关启动的独立 Codex 会话，不是 Magpie 聊天页的开关。云端验证环境：Linux、Node 24、Codex CLI 0.166.0、真实 Gemini 网页及模拟 Dot。未验证真实 Astra 账号或其他 Codex 版本。

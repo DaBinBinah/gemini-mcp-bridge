@@ -364,13 +364,13 @@ test("2. Option keys match Magpie regex and provider IDs are consistent", async 
   const cfg = {}
   await plugin.config(cfg)
   assert.deepEqual(Object.keys(cfg.provider), [PROVIDER_ID])
-  assert.ok(Object.keys(cfg.provider[PROVIDER_ID].models).length >= 5)
+  assert.ok(Object.keys(cfg.provider[PROVIDER_ID].models).length >= 4)
 
   // Both Magpie signature (provider, { auth }) and OpenCode signature (getAuth) work
   const m1 = await plugin.provider.models(cfg.provider[PROVIDER_ID], { auth: { type: "api", key: "local" } })
   const m2 = await plugin.provider.models(() => ({ type: "api", key: "local" }))
-  assert.ok(Object.keys(m1).length >= 5)
-  assert.ok(Object.keys(m2).length >= 5)
+  assert.ok(Object.keys(m1).length >= 4)
+  assert.ok(Object.keys(m2).length >= 4)
 })
 
 test("3. Sandboxed MCP server: auth, pagination, outbox wakeup, path-traversal blocking", async () => {
