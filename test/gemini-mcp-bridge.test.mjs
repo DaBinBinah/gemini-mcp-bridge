@@ -1509,7 +1509,7 @@ test("Reply text keeps code blocks verbatim as fenced markdown and holds back an
       parentNode: { insertBefore: (m) => markers.set("block", m) },
     }
     const el = {
-      querySelectorAll: (sel) => (sel === "code-block" ? [block] : []),
+      querySelectorAll: (sel) => (sel.split(", ").includes("code-block") ? [block] : []),
       // The rendered header ("JSON") and the code are hidden; only the marker line shows.
       get innerText() {
         return ['<client_tool_call id="call_1" name="write_file">', markers.get("block")?.textContent ?? "JSON\nbroken", after].join("\n")
@@ -1537,4 +1537,48 @@ test("Reply text keeps code blocks verbatim as fenced markdown and holds back an
   const open = read(true, "")
   assert.ok(done.startsWith(open))
   assert.ok(!open.endsWith(fence))
+})
+
+test("SVG picture blocks are read through their copy button without touching the clipboard", async () => {
+  const { readReplyText } = await import("../lib/browser-driver.mjs")
+  const svg = '<svg viewBox="0 0 10 10"><circle r="4"/></svg>'
+  const realWrites = []
+  const clipboard = { writeText: async (t) => realWrites.push(t) }
+  const markers = new Map()
+  let clicks = 0
+  const block = {
+    tagName: "SVG-CODE-BLOCK",
+    querySelector: (sel) => (sel.includes(".copy-button button") ? { click: () => { clicks++; clipboard.writeText(svg) } } : null),
+    setAttribute() {},
+    removeAttribute() {},
+    parentNode: { insertBefore: (m) => markers.set("block", m) },
+  }
+  const el = {
+    querySelectorAll: (sel) => (sel.split(", ").includes("svg-code-block") ? [block] : []),
+    get innerText() {
+      return ["Here is the SVG:", markers.get("block")?.textContent ?? "SVG", "Save it as pelican.svg."].join("\n")
+    },
+  }
+  const saved = Object.getOwnPropertyDescriptor(globalThis, "navigator")
+  Object.defineProperty(globalThis, "navigator", { value: { clipboard }, configurable: true })
+  globalThis.window = {}
+  globalThis.document = {
+    head: { appendChild() {} },
+    createElement: () => ({ textContent: "", remove: () => markers.delete("block") }),
+  }
+  try {
+    const first = {}
+    assert.equal(readReplyText(el, false, first), "Here is the SVG:")
+    assert.equal(first.pending, true)
+    const second = {}
+    assert.equal(readReplyText(el, false, second), "Here is the SVG:\n```svg\n" + svg + "\n```\nSave it as pelican.svg.")
+    assert.equal(second.pending, undefined)
+    assert.equal(clicks, 1)
+    assert.deepEqual(realWrites, [])
+  } finally {
+    delete globalThis.window
+    delete globalThis.document
+    if (saved) Object.defineProperty(globalThis, "navigator", saved)
+    else delete globalThis.navigator
+  }
 })
