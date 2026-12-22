@@ -1494,3 +1494,47 @@ test("Gemini Web progress lines stream as reasoning, never as answer text", asyn
   const parts = genai.flatMap((e) => e.candidates[0].content.parts)
   assert.deepEqual(parts, [{ text: "Calculating bill split\n", thought: true }, { text: "OK" }])
 })
+
+test("Reply text keeps code blocks verbatim as fenced markdown and holds back an open fence", async () => {
+  const { readReplyText } = await import("../lib/browser-driver.mjs")
+  const fence = "```"
+  const json = '{"content":"<html lang=\\"zh-CN\\"><style>*{margin:0}</style>"}\n'
+  const read = (streaming, after) => {
+    const markers = new Map()
+    const code = { textContent: json, getAttribute: (n) => (n === "data-code-language" ? "json" : null) }
+    const block = {
+      querySelector: (sel) => (sel === "pre code" ? code : null),
+      setAttribute() {},
+      removeAttribute() {},
+      parentNode: { insertBefore: (m) => markers.set("block", m) },
+    }
+    const el = {
+      querySelectorAll: (sel) => (sel === "code-block" ? [block] : []),
+      // The rendered header ("JSON") and the code are hidden; only the marker line shows.
+      get innerText() {
+        return ['<client_tool_call id="call_1" name="write_file">', markers.get("block")?.textContent ?? "JSON\nbroken", after].join("\n")
+      },
+    }
+    globalThis.document = {
+      head: { appendChild() {} },
+      createElement: () => {
+        const m = { textContent: "", remove: () => markers.delete("block") }
+        return m
+      },
+    }
+    try {
+      return readReplyText(el, streaming)
+    } finally {
+      delete globalThis.document
+    }
+  }
+  const done = read(false, "</client_tool_call>")
+  assert.equal(done, `<client_tool_call id="call_1" name="write_file">\n${fence}json\n${json.trimEnd()}\n${fence}\n</client_tool_call>`)
+  const { toolCalls, malformedCount } = extractToolCallsFromText(done)
+  assert.equal(malformedCount, 0)
+  assert.equal(JSON.parse(toolCalls[0].arguments).content, '<html lang="zh-CN"><style>*{margin:0}</style>')
+  // Still streaming with the block last: no closing fence yet, so later snapshots only append.
+  const open = read(true, "")
+  assert.ok(done.startsWith(open))
+  assert.ok(!open.endsWith(fence))
+})
