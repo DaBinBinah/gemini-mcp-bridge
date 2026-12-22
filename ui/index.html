@@ -399,7 +399,7 @@
           <div class="step-num">3</div>
           <div class="step-body">
             <div class="step-title">重启 Antigravity，或先一键测通</div>
-            <div class="step-desc">按 <strong>⌘Q</strong> 完全退出 Antigravity 再重新打开即可使用。不确定通不通？先点下面测试一下：</div>
+            <div class="step-desc">按 <strong id="quitKey">⌘Q</strong> 完全退出 Antigravity 再重新打开即可使用。不确定通不通？先点下面测试一下：</div>
             <div class="step-actions">
               <select id="testModel" style="min-width:170px"></select>
               <input id="testPrompt" type="text" style="flex:1;min-width:180px" value="Reply with exactly: OK">
@@ -576,6 +576,11 @@
 
 <script>
   const UI_TOKEN = __GWB_UI_TOKEN__;
+  // Quit shortcut: ⌘Q on macOS, Ctrl+Q on Windows/Linux.
+  if (!/Mac/i.test(navigator.userAgentData?.platform || navigator.platform || navigator.userAgent)) {
+    const quitKey = document.getElementById("quitKey");
+    if (quitKey) quitKey.textContent = "Ctrl+Q";
+  }
   let currentState = null;
   let draft = { bridgeMode: "dom", toolBridge: true, autoApproveTools: true, cdpUrl: "", customMcpBaseUrl: "" };
   let selectedModels = new Set();
