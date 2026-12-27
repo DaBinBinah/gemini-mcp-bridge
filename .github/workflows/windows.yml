@@ -4,7 +4,7 @@ name: Windows
 
 on:
   push:
-    branches: [main, windows-ci]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -127,7 +127,7 @@ jobs:
   # 用到 Cloudflare 的公共服务，网络不稳时会误报，所以只在手动运行时测试。
   tunnel:
     name: MCP 隧道（真 cloudflared）
-    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/windows-ci'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: windows-2025
     timeout-minutes: 10
     steps:
