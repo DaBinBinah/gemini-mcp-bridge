@@ -10,8 +10,8 @@ import { startFakeGemini } from "./fake-gemini.mjs"
 const [exe, spec] = process.argv.slice(2)
 const env = { ...process.env, DO_NOT_TRACK: "1", MAGPIE_NO_ACCOUNTS: "1", MAGPIE_NO_KEYCHAIN: "1" }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-const run = (args, input) => {
-  const r = spawnSync(exe, args, { env, input, encoding: "utf8", timeout: 90_000 })
+const run = (args) => {
+  const r = spawnSync(exe, args, { env, encoding: "utf8", timeout: 90_000 })
   console.log(`$ magpie ${args.join(" ")}  → ${r.status}\n${(r.stdout + r.stderr).trim().slice(0, 2500)}\n`)
   return r
 }
@@ -28,7 +28,16 @@ async function until(fn, ms, what) {
 run(["version"])
 assert.equal(run(["plugin", "add", spec]).status, 0, "plugin add")
 run(["plugin", "list"])
-assert.equal(run(["plugin", "login", "gemini-mcp-bridge", "--no-open"], "local\n").status, 0, "plugin login")
+// Magpie asks the plugin's question and then for the key itself, each from a fresh read of stdin.
+const login = spawn(exe, ["plugin", "login", "gemini-mcp-bridge", "--no-open"], { env, stdio: ["pipe", "pipe", "pipe"] })
+let said = ""
+for (const s of [login.stdout, login.stderr]) s.on("data", (d) => (said += d))
+const typing = setInterval(() => login.stdin.write("local\n"), 2500)
+login.stdin.on("error", () => {})
+const loginCode = await new Promise((r) => login.on("exit", r))
+clearInterval(typing)
+console.log(`$ magpie plugin login  → ${loginCode}\n${said.trim().slice(0, 2500)}\n`)
+assert.equal(loginCode, 0, "plugin login")
 assert.match(run(["models"]).stdout, /gemini-mcp-bridge\/gemini-web-auto/)
 
 const fake = await startFakeGemini({ dir: process.env.FLOW_DIR })

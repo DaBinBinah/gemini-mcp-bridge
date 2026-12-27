@@ -59,13 +59,11 @@ jobs:
       - name: 只装了 Edge 的电脑
         if: matrix.browser == 'Edge'
         run: Rename-Item 'C:\Program Files\Google\Chrome\Application\chrome.exe' chrome-off.exe
-      - name: 运行（用户名带中文和空格）
+      - name: 运行（数据目录带中文和空格）
         env:
           FLOW_NAME: ${{ matrix.browser }}
-        run: |
-          $env:USERPROFILE = Join-Path $env:RUNNER_TEMP '张 三'
-          New-Item -ItemType Directory -Force $env:USERPROFILE | Out-Null
-          npx --yes bun@1.5.0 test/windows/flow.mjs ${{ matrix.group }}
+          GEMINI_WEB_BRIDGE_DIR: ${{ runner.temp }}\张 三\gemini-mcp-bridge
+        run: npx --yes bun@1.5.0 test/windows/flow.mjs ${{ matrix.group }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
