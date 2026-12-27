@@ -94,7 +94,11 @@ test("Direct DOM uploads the full UTF-8 bytes once, polls and closes only its ow
   globalThis.WebSocket = MockSocket
   const driver = new GeminiBrowserDriver()
   driver.ensureBrowserRunning = async () => {}
-  driver._fetchJson = async () => ({ webSocketDebuggerUrl: "mock" })
+  const warn = t.mock.method(console, "warn", () => {})
+  const close = t.mock.method(globalThis, "fetch", async () => new Response("Target is closing"))
+  driver._cdpBaseUrl = () => "http://mock.invalid"
+  // Both close transports acknowledge the request but the temporary tab persists.
+  driver._fetchJson = async path => path.endsWith("/json/list") ? driver._listTargets() : { webSocketDebuggerUrl: "mock" }
   driver._listTargets = async () => [{ id: "fresh", url, webSocketDebuggerUrl: "mock" }]
   driver._findOrOpenGeminiTarget = async () => { throw new Error("original path") }
   delete process.env.GEMINI_DOM_TXT_UPLOAD
@@ -104,6 +108,9 @@ test("Direct DOM uploads the full UTF-8 bytes once, polls and closes only its ow
   for (const mode of ["mcp", "auto"]) await assert.rejects(driver.runPrompt(prompt, { mode }), /original path/)
   const result = await driver.runPrompt(prompt, { mode: "dom", domPromptText: "short", timeoutMs: 6000 })
   assert.deepEqual({ text: result.text, transport: result.transport }, { text: "ok", transport: "dom" })
+  assert.equal(close.mock.callCount(), 1)
+  assert.equal(warn.mock.callCount(), 1)
+  assert.match(warn.mock.calls[0].arguments.join(" "), /fresh/)
   assert.deepEqual(targets, [["Target.createTarget", { url, background: true }], ["Target.closeTarget", { targetId: "fresh" }]])
   assert.deepEqual([page.payloads, page.changes, page.clicks], [1, 1, 1])
   const [file] = page.input.files
