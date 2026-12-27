@@ -64,6 +64,58 @@ for (const [request, finish] of requests) {
   })
 }
 
+for (const [request, finish] of requests.filter(([req]) => req.protocol !== "genai")) {
+  test(`${request.protocol} MCP tool streams return a recoverable HTTP error before SSE`, async () => {
+    for (const [replies, count] of [[[broken, broken], 2], [[good + truncated], 1]]) {
+      const { status, body, attempts, completed } = await simulate(request, replies, { mode: "mcp" })
+      assert.equal(status, 502)
+      const { error } = JSON.parse(body)
+      assert.equal(error.type, "malformed_tool_call")
+      assert.equal(error.recoverable, true)
+      assert.equal(attempts.length, count)
+      assert.equal(completed.length, 0)
+      assert.doesNotMatch(body, toolOutput)
+    }
+  })
+
+  test(`${request.protocol} MCP tool streams replay a corrected batch once in order`, async () => {
+    const { status, body, attempts, completed } = await simulate(request, [broken, `before${good}after`], { mode: "mcp" })
+    assert.equal(status, 200)
+    assert.equal(attempts.length, 2)
+    assert.equal(completed.length, 1)
+    assert.match(body, /before[\s\S]*accepted[\s\S]*after/)
+    assert.match(body, finish)
+    assert.doesNotMatch(body, /obsolete|discarded|"error"/)
+  })
+}
+
+test("DOM tools and GenAI MCP keep in-stream errors", async () => {
+  for (const [request, mode] of [[chat, "dom"], [requests.at(-1)[0], "mcp"]]) {
+    const { status, body } = await simulate(request, [good + broken], { mode })
+    assert.equal(status, 200)
+    assert.match(body, /data: .*"error"/)
+  }
+})
+
+test("MCP tool streams honor cancellation before dispatch and during correction", async () => {
+  for (const cancelAt of [0, 1, 2]) {
+    const ac = new AbortController()
+    if (!cancelAt) ac.abort()
+    let attempts = 0
+    let completed = false
+    const response = await executeProtocolRequest(chat, {
+      async runPrompt() {
+        if (++attempts === cancelAt) ac.abort()
+        return { text: attempts === 1 ? broken : good }
+      },
+    }, { mode: "mcp", signal: ac.signal, onComplete() { completed = true } })
+    assert.equal(response.status, 499)
+    assert.equal((await response.json()).error.code, "aborted")
+    assert.equal(attempts, cancelAt)
+    assert.equal(completed, false)
+  }
+})
+
 test("a rewritten text-only answer discards provisional calls and keeps ordinary comparisons", async () => {
   const { body, attempts } = await simulate(chat, ["a < b [cite: 1]"])
   assert.equal(attempts.length, 1)
