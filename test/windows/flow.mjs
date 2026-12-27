@@ -293,20 +293,34 @@ if (group === "tough") {
     assert.equal((await chat([user("取消之后")])).content, "恢复正常")
   })
 
-  await step("Gemini 网页打不开时说清楚是网络问题，恢复后自动继续", async () => {
+  await step("Gemini 网页打不开时说清楚是网络问题，恢复后继续原来的对话", async () => {
+    fake.reply = () => "第一轮"
+    const talk = [user("断网前的问题")]
+    talk.push(await chat(talk), user("断网时的问题"))
+    const id = await page("gemini.google.com", ({ evaluate }) => evaluate("location.pathname.split('/').pop()"))
+    assert.match(id, /^\w{6,}$/)
+    await chat([user("另一个对话")])
+    // Without its links the tab has to load the first chat from the network again.
+    await page("gemini.google.com", ({ evaluate }) => evaluate("document.querySelectorAll('a[href]').forEach((a) => a.remove())"))
     await fake.close()
-    await page("gemini.google.com", ({ send }) => send("Page.reload"))
-    const b = await until(async () => { const { browser } = await ui("status"); return browser.netError && browser }, 15_000, "network error state")
-    assert.equal(b.loggedIn, false)
+    let message
+    for (let i = 0; i < 2; i++) { // the second one starts from the browser's error page
+      const res = await post("/v1/chat/completions", { model: "gemini-web-auto", messages: talk })
+      const data = await res.json()
+      assert.equal(res.status, 503, JSON.stringify(data))
+      message = data.error.message
+      assert.match(message, /打不开 Gemini 网页（ERR_\w+）/)
+    }
+    const { browser } = await ui("status")
+    assert.match(browser.netError, /^ERR_/)
+    assert.equal(browser.loggedIn, false)
     assert.match((await ui("doctor")).checks[2].detail, /网络或代理/)
-    const res = await post("/v1/chat/completions", { model: "gemini-web-auto", messages: [user("断网时")] })
-    const { error } = await res.json()
-    assert.equal(res.status, 503, JSON.stringify(error))
-    assert.match(error.message, /打不开 Gemini 网页（ERR_\w+）/)
     await fake.listen()
     fake.reply = () => "网络恢复"
-    assert.equal((await chat([user("恢复之后")])).content, "网络恢复")
-    return `${b.netError} → ${error.message.slice(0, 40)}…`
+    assert.equal((await chat(talk)).content, "网络恢复")
+    assert.equal(lastTurn().chat, id, "continues the same Gemini chat")
+    assert.doesNotMatch(lastTurn().text, /断网前/)
+    return message.slice(0, 40)
   })
 
   await step("状态接口响应速度（不拖慢网关）", async () => {
