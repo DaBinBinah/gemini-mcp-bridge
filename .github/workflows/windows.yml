@@ -75,9 +75,17 @@ jobs:
           retention-days: 7
 
   magpie:
-    name: 真 Magpie 安装插件
+    name: 真 Magpie 全链路（${{ matrix.name }}）
     runs-on: windows-2025
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: 当前代码
+            spec: '"$env:RUNNER_TEMP\package"'
+          - name: npm 已发布版
+            spec: gemini-mcp-bridge
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
@@ -95,9 +103,25 @@ jobs:
           $got = (Get-FileHash "$env:RUNNER_TEMP\mp\magpie-cli-windows-amd64.exe").Hash
           if ($want -ne $got) { throw "checksum mismatch" }
           Rename-Item "$env:RUNNER_TEMP\mp\magpie-cli-windows-amd64.exe" magpie.exe
-      - run: |
+      - name: 解包成目录（与 npm 安装的内容一致）
+        run: |
           npm pack --pack-destination $env:RUNNER_TEMP
-          $tgz = (Get-ChildItem $env:RUNNER_TEMP -Filter 'gemini-mcp-bridge-*.tgz').FullName
-          ./test/windows/magpie.ps1 -Work "$env:RUNNER_TEMP\mp" -Tarball $tgz
-        env:
-          DO_NOT_TRACK: '1'
+          tar -xzf (Get-ChildItem $env:RUNNER_TEMP -Filter 'gemini-mcp-bridge-*.tgz').FullName -C $env:RUNNER_TEMP
+      - run: node test/windows/magpie.mjs "$env:RUNNER_TEMP\mp\magpie.exe" ${{ matrix.spec }}
+
+  dot:
+    name: gemini-dot（Codex ${{ matrix.codex }}）
+    runs-on: windows-2025
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        codex: ['0.166.0', latest]
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm install -g @openai/codex@${{ matrix.codex }}
+      - run: node test/windows/dot.mjs
