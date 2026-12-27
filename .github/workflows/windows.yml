@@ -1,0 +1,103 @@
+# 作者没有 Windows 电脑，每次推送后由 GitHub 在 Windows 上自动测试。
+# gemini.google.com 会被指到本机的仿真页面：不登录 Google 账号，也不向 Google 发送内容。
+name: Windows
+
+on:
+  push:
+    branches: [main, windows-ci]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  unit:
+    name: 单元测试（${{ matrix.name }}）
+    runs-on: windows-2025
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Node.js 22
+            run: node --test "test/*.test.mjs"
+          - name: Magpie 自带的 Bun
+            run: npx --yes bun@1.5.0 test test/
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: ${{ matrix.run }}
+
+  flow:
+    name: 完整流程（${{ matrix.browser }} · ${{ matrix.group }}）
+    runs-on: windows-2025
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [Chrome, Edge]
+        group: [basic, tough]
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: ./test/windows/setup
+      - name: 只装了 Edge 的电脑
+        if: matrix.browser == 'Edge'
+        run: Rename-Item 'C:\Program Files\Google\Chrome\Application\chrome.exe' chrome-off.exe
+      - name: 运行（用户名带中文和空格）
+        env:
+          FLOW_NAME: ${{ matrix.browser }}
+        run: |
+          $env:USERPROFILE = Join-Path $env:RUNNER_TEMP '张 三'
+          New-Item -ItemType Directory -Force $env:USERPROFILE | Out-Null
+          npx --yes bun@1.5.0 test/windows/flow.mjs ${{ matrix.group }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: flow-${{ matrix.browser }}-${{ matrix.group }}
+          path: shots/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  magpie:
+    name: 真 Magpie 安装插件
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: ./test/windows/setup
+      - name: 下载 Magpie 命令行版
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\mp" | Out-Null
+          gh release download -R yetone/magpie -p magpie-cli-windows-amd64.exe -p SHA256SUMS -D "$env:RUNNER_TEMP\mp"
+          $want = (Select-String -Path "$env:RUNNER_TEMP\mp\SHA256SUMS" -Pattern 'magpie-cli-windows-amd64\.exe$').Line.Split(' ')[0]
+          $got = (Get-FileHash "$env:RUNNER_TEMP\mp\magpie-cli-windows-amd64.exe").Hash
+          if ($want -ne $got) { throw "checksum mismatch" }
+          Rename-Item "$env:RUNNER_TEMP\mp\magpie-cli-windows-amd64.exe" magpie.exe
+      - run: |
+          npm pack --pack-destination $env:RUNNER_TEMP
+          $tgz = (Get-ChildItem $env:RUNNER_TEMP -Filter 'gemini-mcp-bridge-*.tgz').FullName
+          ./test/windows/magpie.ps1 -Work "$env:RUNNER_TEMP\mp" -Tarball $tgz
+        env:
+          DO_NOT_TRACK: '1'

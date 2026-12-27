@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Google Gemini</title>
+<style>
+  body { font: 14px/1.6 "Microsoft YaHei", system-ui; margin: 0; display: flex; height: 100vh; }
+  nav { width: 200px; background: #f0f4f9; padding: 12px; overflow: auto; }
+  nav a { display: block; margin: 6px 0; }
+  .side { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #chat { flex: 1; overflow: auto; padding: 16px; }
+  user-query, model-response, message-content, input-area-v2, rich-textarea, code-block, uploader-file-preview, images-files-uploader { display: block; }
+  user-query { background: #e9eef6; border-radius: 12px; padding: 8px 12px; margin: 10px 0; max-height: 90px; overflow: hidden; }
+  input-area-v2 { border-top: 1px solid #ddd; padding: 12px; }
+  .ql-editor { min-height: 40px; max-height: 120px; overflow: auto; border: 1px solid #bbb; border-radius: 12px; padding: 8px; }
+  .cdk-overlay-pane { position: fixed; background: #fff; border: 1px solid #999; padding: 6px; z-index: 9; }
+  .cdk-overlay-pane div { padding: 5px 12px; }
+  pre { background: #f6f8fa; padding: 8px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<!--SIGNED_OUT-->
+<nav>
+  <a href="/app" aria-label="发起新对话">发起新对话</a>
+  <button id="temp" aria-label="开启临时对话">临时对话</button>
+  <div id="recent"></div>
+</nav>
+<div class="side">
+  <div id="chat"></div>
+</div>
+<template id="composer">
+  <input-area-v2>
+    <images-files-uploader>
+      <input type="file" multiple hidden accept="image/png,image/jpeg,image/webp">
+      <input type="file" multiple hidden accept=".txt,.md,.pdf,.csv">
+    </images-files-uploader>
+    <div id="previews"></div>
+    <rich-textarea><div class="ql-editor ql-blank" contenteditable="true" role="textbox" aria-label="在此处输入提示"></div></rich-textarea>
+    <button data-test-id="bard-mode-menu-button" aria-controls="mode-menu"></button>
+    <button id="stop" aria-label="停止回答" hidden>停止</button>
+    <button class="send-button" aria-label="发送" aria-disabled="true" disabled>发送</button>
+  </input-area-v2>
+</template>
+<script>
+  // A stand-in for the Gemini web app, built from the DOM facts the plugin relies on.
+  // The test script decides every reply: POST /__turn returns [{ text } | { code, lang }].
+  const $ = (s) => document.querySelector(s)
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+  const load = (k, d) => JSON.parse(localStorage.getItem(k) || JSON.stringify(d))
+  const save = (k, v) => localStorage.setItem(k, JSON.stringify(v))
+  const MODES = ["4 Helium", "4 Neon", "4 Carbon"]
+  const LEVELS = ["低", "中", "高"]
+  let temporary = false
+  let files = []
+  let run = 0
+
+  const chatId = () => /^\/app\/(\w+)/.exec(location.pathname)?.[1] || null
+
+  function addReply(parts) {
+    const res = document.createElement("model-response")
+    res.innerHTML = '<message-content><div class="markdown"></div></message-content>'
+    $("#chat").append(res)
+    const box = res.querySelector(".markdown")
+    if (parts) for (const p of parts) addPart(box, p).textContent = p.text ?? p.code
+    return box
+  }
+  function addPart(box, p) {
+    if (p.code === undefined) {
+      const el = document.createElement("p")
+      el.style.whiteSpace = "pre-wrap"
+      box.append(el)
+      return el
+    }
+    const el = document.createElement("code-block")
+    el.innerHTML = '<div class="header-bar hide-from-message-actions"><span></span></div><pre><code></code></pre>'
+    el.querySelector("span").textContent = (p.lang || "").toUpperCase()
+    const code = el.querySelector("code")
+    code.setAttribute("data-code-language", p.lang || "")
+    box.append(el)
+    return code
+  }
+  function addQuery(text) {
+    const q = document.createElement("user-query")
+    q.textContent = text
+    $("#chat").append(q)
+  }
+  function links() {
+    $("#recent").replaceChildren(...Object.keys(load("chats", {})).slice(-8).map((id) => {
+      const a = document.createElement("a")
+      a.href = `/app/${id}`
+      a.textContent = `对话 ${id}`
+      return a
+    }))
+  }
+  async function show() {
+    const mine = ++run
+    temporary = false
+    $("#temp").hidden = Boolean(chatId())
+    $("#temp").setAttribute("aria-label", "开启临时对话")
+    $("#chat").replaceChildren()
+    links()
+    if (!chatId()) return
+    await sleep(300)
+    if (mine !== run) return
+    for (const t of load("chats", {})[chatId()] || []) {
+      addQuery(t.text)
+      addReply(t.parts)
+    }
+  }
+  function mode() {
+    const b = $('[data-test-id="bard-mode-menu-button"]')
+    if (b) b.textContent = `${load("mode", MODES[0])} · ${load("level", "中")}`
+  }
+
+  function pane(items, id) {
+    const p = document.createElement("div")
+    p.className = "cdk-overlay-pane"
+    p.style.left = id ? "240px" : "420px"
+    p.style.top = "80px"
+    const menu = document.createElement("div")
+    menu.setAttribute("role", "menu")
+    if (id) menu.id = id
+    menu.append(...items)
+    p.append(menu)
+    document.body.append(p)
+  }
+  function item(role, text, attrs, click) {
+    const d = document.createElement("div")
+    d.setAttribute("role", role)
+    d.textContent = text
+    for (const [k, v] of Object.entries(attrs)) d.setAttribute(k, v)
+    d.onclick = click
+    return d
+  }
+  const closeMenus = () => document.querySelectorAll(".cdk-overlay-pane").forEach((p) => p.remove())
+  function openMenu() {
+    closeMenus()
+    pane([
+      ...MODES.map((m, i) => item("menuitemradio", m, {
+        "data-test-id": `bard-mode-option-${i}`, "aria-checked": String(load("mode", MODES[0]) === m),
+      }, () => { save("mode", m); mode(); closeMenus() })),
+      item("menuitem", "思考等级", { value: "thinking_level" }, () => setTimeout(() => pane(
+        LEVELS.map((l) => item("menuitemradio", l, { "aria-checked": String(load("level", "中") === l) },
+          () => { save("level", l); mode(); closeMenus() })),
+      ), 350)),
+    ], "mode-menu")
+  }
+
+  async function sha(file) {
+    const h = await crypto.subtle.digest("SHA-256", await file.arrayBuffer())
+    return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("")
+  }
+  function attach(input) {
+    for (const f of input.files) {
+      const chip = document.createElement("uploader-file-preview")
+      chip.innerHTML = '<div class="gem-attachment-content loading"></div><button aria-label="移除附件">×</button>'
+      chip.firstChild.textContent = f.name
+      chip.querySelector("button").onclick = () => { files = files.filter((x) => x !== f); chip.remove() }
+      $("#previews").append(chip)
+      setTimeout(() => chip.firstChild.classList.remove("loading"), 400)
+      files.push(f)
+    }
+  }
+
+  async function send() {
+    const box = $(".ql-editor")
+    const text = box.innerText.replace(/\u00a0/g, " ")
+    if (!text.trim()) return
+    const mine = ++run
+    const sent = files
+    files = []
+    $("#previews").replaceChildren()
+    box.replaceChildren()
+    box.classList.add("ql-blank")
+    sync()
+    addQuery(text)
+    $("#stop").hidden = false
+    const id = chatId()
+    const { parts, slow } = await (await fetch("/__turn", {
+      method: "POST",
+      body: JSON.stringify({
+        chat: id, temporary, text, mode: load("mode", MODES[0]), level: load("level", "中"),
+        files: await Promise.all(sent.map(async (f) => ({ name: f.name, type: f.type, size: f.size, sha: await sha(f) }))),
+      }),
+    })).json()
+    if (mine !== run) return
+    const out = addReply()
+    for (const p of parts) {
+      const el = addPart(out, p)
+      const full = p.text ?? p.code
+      const step = Math.max(12, Math.ceil(full.length / 8))
+      for (let i = step; i < full.length + step; i += step) {
+        await sleep(slow ? 700 : 60)
+        if (mine !== run) return
+        el.textContent = full.slice(0, i)
+      }
+    }
+    if (!temporary) {
+      const chats = load("chats", {})
+      const now = id || Math.random().toString(16).slice(2, 12).padEnd(10, "0")
+      chats[now] = [...(chats[now] || []), { text, parts }]
+      save("chats", chats)
+      if (!id) history.pushState(null, "", `/app/${now}`)
+      links()
+    }
+    $("#stop").hidden = true
+  }
+  function sync() {
+    const b = $(".send-button")
+    b.disabled = !$(".ql-editor").innerText.trim()
+    b.setAttribute("aria-disabled", String(b.disabled))
+  }
+
+  const tpl = $("#composer")
+  if (!document.documentElement.dataset.noComposer) $(".side").append(tpl.content.cloneNode(true))
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest?.("nav a")
+    if (!a) return
+    e.preventDefault()
+    history.pushState(null, "", a.getAttribute("href"))
+    show()
+  })
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeMenus()
+    if (e.key === "Enter" && !e.shiftKey && e.target.closest?.(".ql-editor")) { e.preventDefault(); send() }
+  })
+  window.addEventListener("popstate", show)
+  $("#temp").onclick = () => {
+    temporary = !temporary
+    $("#temp").setAttribute("aria-label", temporary ? "关闭临时对话" : "开启临时对话")
+  }
+  if ($(".ql-editor")) {
+    $(".ql-editor").addEventListener("input", sync)
+    $(".send-button").onclick = send
+    $('[data-test-id="bard-mode-menu-button"]').onclick = openMenu
+    document.querySelectorAll('input[type="file"]').forEach((i) => i.addEventListener("change", () => attach(i)))
+    mode()
+  }
+  show()
+</script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+name: 本机仿真 gemini.google.com
+description: 把 gemini.google.com 指到本机，并信任临时生成的证书
+runs:
+  using: composite
+  steps:
+    - shell: pwsh
+      run: |
+        $dir = Join-Path $env:RUNNER_TEMP 'gemini'
+        New-Item -ItemType Directory -Force $dir, shots | Out-Null
+        openssl req -x509 -newkey rsa:2048 -nodes -keyout "$dir\key.pem" -out "$dir\cert.pem" -days 2 -subj '/CN=gemini.google.com' -addext 'subjectAltName=DNS:gemini.google.com'
+        if ($LASTEXITCODE) { throw 'openssl failed' }
+        certutil -addstore -f Root "$dir\cert.pem" | Out-Null
+        Add-Content "$env:SystemRoot\System32\drivers\etc\hosts" "`r`n127.0.0.1 gemini.google.com"
+        ipconfig /flushdns | Out-Null
+        "FLOW_DIR=$dir" >> $env:GITHUB_ENV
+        "FLOW_SHOTS=$((Resolve-Path shots).Path)" >> $env:GITHUB_ENV
