@@ -32,6 +32,7 @@ console.log(`tools through the public address after ${Date.now() - t0}ms: ${/rea
 const t1 = Date.now()
 for (let i = 0; i < 10; i++) svc.tunnel.getStatus()
 console.log(`status check: ${Math.round((Date.now() - t1) / 10)}ms each`)
+assert.ok(Date.now() - t1 < 500, "reading the status must not run cloudflared every time")
 assert.equal(count(), 1)
 await svc.stop()
 await sleep(1500)

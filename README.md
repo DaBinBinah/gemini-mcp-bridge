@@ -50,6 +50,8 @@ Run `npm test` and `node --test test/text-attachment.test.mjs` for the upstream 
 
 Windows 首次安装 Magpie 时，如果安装器提示缺少 Microsoft Edge WebView2 Runtime，需要先安装 WebView2 Runtime 再重新运行 Magpie 安装器。1.3.7 起控制台在 Windows 上提示按 Ctrl+Q 退出 Antigravity；`gemini-dot` 可在 Windows 上启动 npm 安装的 Codex CLI（`codex.cmd`）；MCP 隧道模式也会在 winget / MSI 的默认安装目录里查找 `cloudflared.exe`。
 
+Windows 上第一次点「打开 Gemini」时，Chrome 冷启动可能要十几秒，请等窗口出现。浏览器没开时直接发消息也可以，插件会自动打开它，等网页加载好再发送。
+
 ## 常见问题
 
 **Antigravity 报 503「This model is currently experiencing high demand」，Magpie 诊断写着「由 Google Gemini 提供」？**
@@ -96,7 +98,7 @@ npx --package=gemini-mcp-bridge@1.3.8 gemini-dot --edit src/calc.js '将 double 
 
 每次传 1～2 个独立任务。父模型为 `gemini-mcp-bridge/gemini-web-auto`，由它向 `dot-review`（`codex-aeon/gpt-6.3-astra`）派单。每轮使用新的后台 Gemini 对话，关闭标签页不会删除网页历史。脚本只接受本次 Codex 记录里匹配角色、模型和任务名的最终消息；结果缺失时报错，Gemini 汇总仅供参考，以子任务原文为准。
 
-父子会话只读、禁用 Shell，使用临时 HOME 和空工作区，不修改用户 Codex 配置。`--file` 可重复；文件内容会发给 Google，并可能经 Dot 发给 OpenAI，请勿选择含凭据的文件。`--edit` 仅限单任务单文件，在终端预览并手动确认后由本地脚本写回。只支持当前目录内已有的小型 UTF-8 文本，不接受绝对路径、`..` 或链接。长提示可能被网页截断。
+父子会话只读、禁用 Shell，使用临时 HOME 和空工作区，不修改用户 Codex 配置。Windows 上 Codex 不支持限制读取范围，改用它的只读沙箱（不能写文件）。`--file` 可重复；文件内容会发给 Google，并可能经 Dot 发给 OpenAI，请勿选择含凭据的文件。`--edit` 仅限单任务单文件，在终端预览并手动确认后由本地脚本写回。只支持当前目录内已有的小型 UTF-8 文本，不接受绝对路径、`..` 或链接。长提示可能被网页截断。
 
 ## 其他用法（可选）
 
