@@ -65,3 +65,40 @@ test("a slow browser start is waited for once, however many requests arrive", as
     restore()
   }
 })
+
+test("a page that is still loading is waited for instead of being reported as signed out", async () => {
+  const { driver, restore } = setup(await freePort())
+  const session = (states) => ({
+    sent: [],
+    async evaluate() {
+      return states.length > 1 ? states.shift() : states[0]
+    },
+    async send(method, params) {
+      this.sent.push(params.url)
+    },
+  })
+  const blank = { url: "about:blank", isGemini: false, isLogin: false, hasInput: false }
+  const page = (url, extra = {}) => ({ url, isGemini: true, isLogin: false, hasInput: false, ...extra })
+  const app = "https://gemini.google.com/app"
+  try {
+    const cold = session([blank, blank, page(app), page(app, { hasInput: true })])
+    assert.equal((await driver._waitForComposer(cold)).hasInput, true)
+    assert.deepEqual(cold.sent, [])
+
+    const devmode = session([page("https://gemini.google.com/devmode"), page("https://gemini.google.com/devmode", { hasInput: true })])
+    assert.match((await driver._waitForComposer(devmode)).url, /devmode/)
+    assert.deepEqual(devmode.sent, [])
+
+    const settings = session([page("https://gemini.google.com/customize/x"), page(app, { hasInput: true })])
+    assert.equal((await driver._waitForComposer(settings)).hasInput, true)
+    assert.deepEqual(settings.sent, [app])
+
+    const t0 = Date.now()
+    assert.equal((await driver._waitForComposer(session([page(app, { isLogin: true })]))).isLogin, true)
+    assert.equal((await driver._waitForComposer(session([{ ...blank, url: "https://www.google.com/sorry" }]))).hasInput, false)
+    assert.ok(Date.now() - t0 < 400, "a sign-in page or another site is reported right away")
+    assert.equal((await driver._waitForComposer(session([blank]), null, { blankMs: 600 })).hasInput, false)
+  } finally {
+    restore()
+  }
+})

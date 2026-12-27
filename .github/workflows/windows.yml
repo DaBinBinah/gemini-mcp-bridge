@@ -123,3 +123,23 @@ jobs:
           node-version: 22
       - run: npm install -g @openai/codex@${{ matrix.codex }}
       - run: node test/windows/dot.mjs
+
+  # 用到 Cloudflare 的公共服务，网络不稳时会误报，所以只在手动运行时测试。
+  tunnel:
+    name: MCP 隧道（真 cloudflared）
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/windows-ci'
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: 用官方安装包安装 cloudflared
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download -R cloudflare/cloudflared -p cloudflared-windows-amd64.msi -D $env:RUNNER_TEMP
+          Start-Process msiexec -Wait -ArgumentList '/i', "$env:RUNNER_TEMP\cloudflared-windows-amd64.msi", '/quiet'
+      - run: node test/windows/tunnel.mjs

@@ -341,6 +341,8 @@ if (group === "tough") {
       await until(async () => !(await fetch(`${CDP}/json/version`).then(() => true, () => false)), 15_000, "browser exit")
       fake.reply = () => "重新打开成功"
       assert.equal((await chat([user("浏览器关了")])).content, "重新打开成功")
+      const tabs = (await (await fetch(`${CDP}/json/list`)).json()).filter((t) => t.type === "page" && t.url.includes("gemini.google.com"))
+      return `Gemini 标签页 ${tabs.length} 个`
     })
   }
 }

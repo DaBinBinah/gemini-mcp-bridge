@@ -8,7 +8,7 @@ import path from "node:path"
 import { startFakeGemini } from "./fake-gemini.mjs"
 
 const [exe, spec] = process.argv.slice(2)
-const env = { ...process.env, DO_NOT_TRACK: "1", MAGPIE_NO_ACCOUNTS: "1", MAGPIE_NO_KEYCHAIN: "1" }
+const env = { ...process.env, DO_NOT_TRACK: "1" }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 const run = (args) => {
   const r = spawnSync(exe, args, { env, encoding: "utf8", timeout: 90_000 })
