@@ -711,8 +711,12 @@
     } else if (b.cdpConnected) {
       bDot.className = "dot warn";
       if (step1) { step1.className = "step-num"; step1.textContent = "1"; }
-      document.getElementById("browserStatusText").textContent = b.geminiTabOpen ? "请切回 Gemini 聊天页或登录 Google 账号" : "CDP 已连接，未打开 Gemini 标签页";
-      document.getElementById("browserMeta").textContent = `· ${b.cdpUrl || ""}`;
+      document.getElementById("browserStatusText").textContent = b.netError
+        ? "打不开 Gemini 网页，请检查网络或代理"
+        : b.loading
+          ? "Gemini 网页还在加载…"
+          : b.geminiTabOpen ? "请切回 Gemini 聊天页或登录 Google 账号" : "CDP 已连接，未打开 Gemini 标签页";
+      document.getElementById("browserMeta").textContent = `· ${b.netError || b.cdpUrl || ""}`;
     } else {
       bDot.className = "dot err";
       if (step1) { step1.className = "step-num"; step1.textContent = "1"; }

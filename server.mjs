@@ -444,7 +444,11 @@ export async function startServer({
             ok: Boolean(browser.loggedIn),
             detail: browser.loggedIn
               ? `已登录（${browser.tabUrl || "gemini.google.com/app"}）`
-              : "尚未检测到聊天输入框，请在专用 Chrome 中登录 Google 账号并停留在 gemini.google.com/app",
+              : browser.netError
+                ? `打不开 Gemini 网页（${browser.netError}），请检查网络或代理`
+                : browser.loading
+                  ? "Gemini 网页还没打开，可能仍在加载；如果一直这样，请检查网络或代理"
+                  : "尚未检测到聊天输入框，请在专用 Chrome 中登录 Google 账号并停留在 gemini.google.com/app",
           },
           {
             name: requireTunnel ? "Cloudflare 隧道（MCP 模式必需）" : "Cloudflare 隧道（可选）",

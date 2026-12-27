@@ -293,6 +293,22 @@ if (group === "tough") {
     assert.equal((await chat([user("取消之后")])).content, "恢复正常")
   })
 
+  await step("Gemini 网页打不开时说清楚是网络问题，恢复后自动继续", async () => {
+    await fake.close()
+    await page("gemini.google.com", ({ send }) => send("Page.reload"))
+    const b = await until(async () => { const { browser } = await ui("status"); return browser.netError && browser }, 15_000, "network error state")
+    assert.equal(b.loggedIn, false)
+    assert.match((await ui("doctor")).checks[2].detail, /网络或代理/)
+    const res = await post("/v1/chat/completions", { model: "gemini-web-auto", messages: [user("断网时")] })
+    const { error } = await res.json()
+    assert.equal(res.status, 503, JSON.stringify(error))
+    assert.match(error.message, /打不开 Gemini 网页（ERR_\w+）/)
+    await fake.listen()
+    fake.reply = () => "网络恢复"
+    assert.equal((await chat([user("恢复之后")])).content, "网络恢复")
+    return `${b.netError} → ${error.message.slice(0, 40)}…`
+  })
+
   await step("状态接口响应速度（不拖慢网关）", async () => {
     const t0 = Date.now()
     for (let i = 0; i < 5; i++) await (await fetch(`${BASE}/health`)).json()

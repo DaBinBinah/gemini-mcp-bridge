@@ -97,7 +97,51 @@ test("a page that is still loading is waited for instead of being reported as si
     assert.equal((await driver._waitForComposer(session([page(app, { isLogin: true })]))).isLogin, true)
     assert.equal((await driver._waitForComposer(session([{ ...blank, url: "https://www.google.com/sorry" }]))).hasInput, false)
     assert.ok(Date.now() - t0 < 400, "a sign-in page or another site is reported right away")
-    assert.equal((await driver._waitForComposer(session([blank]), null, { blankMs: 600 })).hasInput, false)
+    assert.equal((await driver._waitForComposer(session([blank]), null, { blankMs: 600 })).netError, "ERR_TIMED_OUT")
+  } finally {
+    restore()
+  }
+})
+
+test("a Gemini page that cannot be reached is a network problem, and is loaded again once the network is back", async () => {
+  const { driver, restore } = setup(await freePort())
+  const app = "https://gemini.google.com/app"
+  const failed = { url: "chrome-error://chromewebdata/", netError: "ERR_CONNECTION_TIMED_OUT", isGemini: false, isLogin: false, hasInput: false }
+  const ready = { url: app, netError: "", isGemini: true, isLogin: false, hasInput: true }
+  // One entry per Page.navigate: "" loads Gemini, anything else keeps the error page.
+  const session = (info, ...navs) => ({
+    sent: [],
+    async evaluate() {
+      return info
+    },
+    async send(method, params) {
+      this.sent.push(params.url)
+      const nav = navs.shift()
+      if (nav instanceof Error) throw nav
+      if (!nav) info = ready
+      return nav ? { errorText: nav } : {}
+    },
+  })
+  try {
+    const back = session(failed, "")
+    assert.equal((await driver._waitForComposer(back)).hasInput, true)
+    assert.deepEqual(back.sent, [app])
+
+    const down = session(failed, "net::ERR_PROXY_CONNECTION_FAILED")
+    assert.equal((await driver._waitForComposer(down)).netError, "ERR_PROXY_CONNECTION_FAILED")
+    assert.deepEqual(down.sent, [app], "tried once, not in a loop")
+
+    const pending = session(failed)
+    let asked = 0
+    pending.evaluate = async () => {
+      if (!asked++) throw new Error("CDP call timed out: Runtime.evaluate")
+      return failed
+    }
+    assert.equal((await driver._waitForComposer(pending)).netError, "ERR_CONNECTION_TIMED_OUT")
+    assert.deepEqual(pending.sent, [], "it only just failed, so it is not tried again")
+
+    assert.equal(await driver._navigate(session(ready, new Error("CDP call timed out: Page.navigate")), app), "ERR_TIMED_OUT")
+    assert.equal(await driver._navigate(session(ready, "net::ERR_ABORTED"), app), "")
   } finally {
     restore()
   }

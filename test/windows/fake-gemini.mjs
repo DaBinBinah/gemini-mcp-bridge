@@ -25,6 +25,7 @@ export async function startFakeGemini({ port = 443, dir }) {
     reply: () => [{ text: "OK" }],
     slow: false,
     cert,
+    listen: () => new Promise((resolve, reject) => server.once("error", reject).listen(port, "127.0.0.1", resolve)),
     close: () => new Promise((resolve) => {
       server.close(resolve)
       server.closeAllConnections?.()
@@ -58,6 +59,6 @@ export async function startFakeGemini({ port = 443, dir }) {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" })
     res.end(html)
   })
-  await new Promise((resolve, reject) => server.once("error", reject).listen(port, "127.0.0.1", resolve))
+  await fake.listen()
   return fake
 }
