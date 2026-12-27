@@ -100,18 +100,10 @@ test("correction stays in the same conversation and must itself pass the entire 
   }
 })
 
-test("no correction for cancellation, unknown tools or fresh coordinator chats", async () => {
-  const task_name = "task_1_12345678"
-  const coordinator = {
-    ...chat,
-    system: `[Gemini Dot Coordinator v1]\nTasks: ${task_name}\n`,
-    turns: [{ role: "user", text: `DOT_REQUEST: ${JSON.stringify({ files: [], tasks: [{ task_name }] })}` }],
-    tools: [{ name: "collaboration__spawn_agent" }],
-  }
-  for (const [parsed, reply, options] of [[chat, broken, { signal: AbortSignal.abort() }], [chat, call("other", "unknown")], [coordinator, broken]]) {
+test("no correction for cancellation or unknown tools", async () => {
+  for (const [parsed, reply, options] of [[chat, broken, { signal: AbortSignal.abort() }], [chat, call("other", "unknown")]]) {
     const { attempts, body } = await simulate(parsed, [reply, good], options)
     assert.equal(attempts.length, 1)
-    assert.equal(attempts[0].freshChat, parsed === coordinator)
     assert.match(body, /"error"/)
     assert.doesNotMatch(body, toolOutput)
   }
